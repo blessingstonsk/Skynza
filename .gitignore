@@ -1,0 +1,14 @@
+node_modules
+dist
+.clasp.json
+.clasprc.json
+.clasp-tmp
+
+# Personal financial data — never commit (public repo)
+*.xlsx
+*.xls
+*.csv
+*.pdf
+# Local tooling
+.claude/
+.clasprc.json

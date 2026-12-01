@@ -1,0 +1,244 @@
+import { useEffect, useState } from 'react';
+import { useDB, useStore } from '../data/store';
+import { useUI } from '../uiContext';
+import type { Category, CategoryGroup, DB, Settings } from '../lib/types';
+import { Card, Field, Modal, Segmented, Select, Toggle, useConfirm, cx } from '../components/ui';
+import { ImportPanel } from './Import';
+import { exportAllXLSX, exportCSV, exportJSON, txnRows } from '../lib/exporter';
+import { normalizeDB } from '../data/schema';
+import { SERIES, uid } from '../lib/defaults';
+
+type Tab = 'general' | 'categories' | 'import' | 'backup' | 'alerts' | 'privacy';
+const GROUPS: { value: CategoryGroup; label: string }[] = [
+  { value: 'family', label: 'Family / support' }, { value: 'food', label: 'Food' }, { value: 'transport', label: 'Transport' }, { value: 'housing', label: 'Housing' },
+  { value: 'bills', label: 'Bills & utilities' }, { value: 'debt', label: 'EMI / debt' }, { value: 'shopping', label: 'Shopping' }, { value: 'health', label: 'Health' },
+  { value: 'education', label: 'Education' }, { value: 'entertainment', label: 'Entertainment' }, { value: 'personal', label: 'Personal' }, { value: 'savings', label: 'Savings / investment' }, { value: 'other', label: 'Other' },
+];
+
+export default function SettingsPage() {
+  const { navFilter } = useUI();
+  const [tab, setTab] = useState<Tab>((navFilter?.tab as Tab) || 'general');
+  useEffect(() => { if (navFilter?.tab) setTab(navFilter.tab as Tab); }, [navFilter]);
+  return (
+    <div className="stack-l">
+      <div className="tabs" role="tablist">
+        {([['general', 'General'], ['categories', 'Categories'], ['import', 'Import'], ['backup', 'Export & backup'], ['alerts', 'Alerts'], ['privacy', 'Data & privacy']] as [Tab, string][]).map(([v, l]) => (
+          <button key={v} role="tab" aria-selected={tab === v} className={cx(tab === v && 'on')} onClick={() => setTab(v)}>{l}</button>
+        ))}
+      </div>
+      {tab === 'general' && <General />}
+      {tab === 'categories' && <Categories />}
+      {tab === 'import' && <ImportPanel />}
+      {tab === 'backup' && <Backup />}
+      {tab === 'alerts' && <Alerts />}
+      {tab === 'privacy' && <Privacy />}
+    </div>
+  );
+}
+
+function General() {
+  const db = useDB();
+  const { saveSettings } = useStore();
+  return (
+    <Card title="General">
+      <div className="form">
+        <Field label="Theme"><Segmented label="Theme" value={db.settings.theme} onChange={(theme) => saveSettings({ theme })} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} /></Field>
+        <Field label="Show upcoming bills for the next (days)"><input type="number" min={1} max={60} value={db.settings.upcomingDays} onChange={(e) => saveSettings({ upcomingDays: Math.max(1, Math.min(60, Number(e.target.value) || 7)) })} /></Field>
+        <p className="muted small">Currency: Indian Rupee (₹), Indian number grouping (₹1,00,000). Budgets and savings target are set on the Budget page.</p>
+        <p className="muted small">Tip: press <kbd>N</kbd> anywhere to quick-add an expense.</p>
+      </div>
+    </Card>
+  );
+}
+
+function Categories() {
+  const db = useDB();
+  const [type, setType] = useState<'expense' | 'income'>('expense');
+  const [edit, setEdit] = useState<Category | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const tops = db.categories.filter((c) => c.type === type && !c.parentId && (showArchived || !c.archived)).sort((a, b) => a.sort - b.sort);
+  const counts = new Map<string, number>();
+  for (const t of db.transactions) { counts.set(t.categoryId, (counts.get(t.categoryId) ?? 0) + 1); if (t.subcategoryId) counts.set(t.subcategoryId, (counts.get(t.subcategoryId) ?? 0) + 1); }
+  const blank = (parentId = ''): Category => {
+    const parent = db.categories.find((c) => c.id === parentId);
+    return { id: uid('cat'), name: '', type, parentId, nature: parent?.nature ?? 'variable', group: parent?.group ?? 'other', icon: '', color: parent?.color ?? SERIES[tops.length % SERIES.length], archived: false, sort: db.categories.length };
+  };
+  return (
+    <Card title="Categories" action={<button className="btn sm primary" onClick={() => setEdit(blank())}>＋ Category</button>}>
+      <div className="row gap wrap between">
+        <Segmented label="Type" value={type} onChange={setType} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]} />
+        <Toggle checked={showArchived} onChange={setShowArchived} label="Show archived" />
+      </div>
+      <ul className="cat-tree">
+        {tops.map((c) => (
+          <li key={c.id} className={cx(c.archived && 'archived')}>
+            <div className="cat-row">
+              <span className="sw" style={{ background: c.color }} />
+              <span className="grow">{c.icon} <b>{c.name}</b> <span className="muted small">{c.nature} · {GROUPS.find((g) => g.value === c.group)?.label} · {counts.get(c.id) ?? 0} txns</span></span>
+              <button className="btn sm ghost" onClick={() => setEdit(blank(c.id))}>＋ Sub</button>
+              <button className="btn sm ghost" onClick={() => setEdit(c)}>Edit</button>
+            </div>
+            <ul>
+              {db.categories.filter((s) => s.parentId === c.id && (showArchived || !s.archived)).sort((a, b) => a.sort - b.sort).map((s) => (
+                <li key={s.id} className={cx('cat-row sub', s.archived && 'archived')}><span className="grow">{s.name} <span className="muted small">{counts.get(s.id) ?? 0} txns</span></span><button className="btn sm ghost" onClick={() => setEdit(s)}>Edit</button></li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      {edit && <CategoryEditor cat={edit} used={counts.get(edit.id) ?? 0} onClose={() => setEdit(null)} />}
+    </Card>
+  );
+}
+
+function CategoryEditor({ cat, used, onClose }: { cat: Category; used: number; onClose: () => void }) {
+  const db = useDB();
+  const { save, remove, toast } = useStore();
+  const confirm = useConfirm();
+  const isNew = !db.categories.some((c) => c.id === cat.id);
+  const [c, setC] = useState(cat);
+  const [err, setErr] = useState('');
+  const children = db.categories.filter((x) => x.parentId === c.id);
+  const inBudgets = db.budgets.some((b) => b.categoryId === c.id) || db.recurring.some((r) => r.categoryId === c.id || r.subcategoryId === c.id);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!c.name.trim()) return setErr('Name is required.');
+    if (db.categories.some((x) => x.id !== c.id && x.parentId === c.parentId && x.type === c.type && x.name.trim().toLowerCase() === c.name.trim().toLowerCase())) return setErr('A category with this name already exists here.');
+    const recs = [{ ...c, name: c.name.trim() }];
+    // keep children's nature/group in sync with their parent for analytics
+    if (!c.parentId) children.forEach((ch) => recs.push({ ...ch, nature: c.nature, group: c.group, color: c.color }));
+    if (await save('categories', recs)) { toast('Category saved'); onClose(); }
+  };
+  const del = async () => {
+    const childUsed = children.some((ch) => db.transactions.some((t) => t.subcategoryId === ch.id));
+    if (used > 0 || childUsed || inBudgets) {
+      if (await confirm.ask({ title: `Archive ${c.name}?`, body: <p>{used > 0 ? `${used} transactions use this category` : 'It is used by a budget or recurring payment'}, so deleting would change your history. Archiving hides it from pickers but keeps all past records and reports correct.</p>, confirm: 'Archive', danger: false })) {
+        await save('categories', [{ ...c, archived: true }, ...children.map((ch) => ({ ...ch, archived: true }))]); onClose();
+      }
+      return;
+    }
+    if (await confirm.ask({ title: `Delete ${c.name}?`, body: <p>Not used by any transaction{children.length ? `. Its ${children.length} subcategories will be deleted too` : ''}.</p>, confirm: 'Delete' })) {
+      await remove('categories', [c.id, ...children.map((x) => x.id)]); onClose();
+    }
+  };
+  const parents = db.categories.filter((x) => x.type === c.type && !x.parentId && x.id !== c.id && !x.archived);
+  return (
+    <Modal open onClose={onClose} title={isNew ? (c.parentId ? 'New subcategory' : 'New category') : `Edit ${cat.name}`}
+      footer={<>{!isNew && (c.archived ? <button className="btn ghost" onClick={async () => { await save('categories', { ...c, archived: false }); onClose(); }}>Unarchive</button> : <button className="btn ghost danger-t" onClick={del}>{used || inBudgets ? 'Archive' : 'Delete'}</button>)}<span className="spacer" /><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" type="submit" form="cat-form">Save</button></>}>
+      <form id="cat-form" className="form" onSubmit={submit}>
+        <div className="grid2">
+          <Field label="Name"><input value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} autoFocus maxLength={40} /></Field>
+          <Field label="Icon (emoji)"><input value={c.icon} onChange={(e) => setC({ ...c, icon: e.target.value })} maxLength={4} /></Field>
+        </div>
+        {(isNew || !children.length) && (
+          <Field label="Parent category" hint="Leave as None for a top-level category"><Select value={c.parentId} onChange={(e) => { const p = db.categories.find((x) => x.id === e.target.value); setC({ ...c, parentId: e.target.value, ...(p ? { nature: p.nature, group: p.group, color: p.color } : {}) }); }} options={[{ value: '', label: 'None (top level)' }, ...parents.map((p) => ({ value: p.id, label: `${p.icon} ${p.name}` }))]} /></Field>
+        )}
+        {!c.parentId && c.type === 'expense' && (
+          <div className="grid2">
+            <Field label="Fixed or variable" hint="Fixed = rent, EMI, bills, family support"><Segmented label="Nature" value={c.nature} onChange={(nature) => setC({ ...c, nature })} options={[{ value: 'fixed', label: 'Fixed' }, { value: 'variable', label: 'Variable' }]} /></Field>
+            <Field label="Analytics group"><Select value={c.group} onChange={(e) => setC({ ...c, group: e.target.value as CategoryGroup })} options={GROUPS} /></Field>
+          </div>
+        )}
+        {!c.parentId && <Field label="Colour"><div className="row gap-s">{SERIES.map((col) => <button key={col} type="button" className={cx('swatch', c.color === col && 'on')} style={{ background: col }} aria-label={`Colour ${col}`} onClick={() => setC({ ...c, color: col })} />)}</div></Field>}
+        {err && <div className="note bad" role="alert">{err}</div>}
+      </form>
+      {confirm.node}
+    </Modal>
+  );
+}
+
+function Backup() {
+  const db = useDB();
+  const { replaceAll, toast } = useStore();
+  const confirm = useConfirm();
+  const [err, setErr] = useState('');
+  const restore = async (f?: File) => {
+    if (!f) return;
+    setErr('');
+    try {
+      const json = JSON.parse(await f.text());
+      const data = json?.data ?? json;
+      if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.categories)) throw new Error('This is not an Expense Tracker backup file.');
+      const next: DB = normalizeDB(data);
+      if (await confirm.ask({ title: 'Restore backup?', body: <p>This replaces <b>all</b> current data ({db.transactions.length} transactions) with the backup ({next.transactions.length} transactions, exported {json.exportedAt ? new Date(json.exportedAt).toLocaleString('en-IN') : 'unknown date'}). Download a backup of the current data first if unsure.</p>, confirm: 'Replace my data' })) {
+        if (await replaceAll(next)) toast('Backup restored');
+      }
+    } catch (e) { setErr((e as Error).message); }
+  };
+  return (
+    <div className="stack">
+      <Card title="Export all data">
+        <p className="small">Your records always stay yours. Download everything at any time.</p>
+        <div className="row gap wrap">
+          <button className="btn primary" onClick={() => exportAllXLSX(db)}>Excel (.xlsx) — all tables</button>
+          <button className="btn" onClick={() => exportCSV(`transactions-all-${new Date().toISOString().slice(0, 10)}.csv`, txnRows(db, db.transactions))}>CSV — all transactions</button>
+          <button className="btn" onClick={() => exportJSON(db)}>JSON backup (full restore)</button>
+        </div>
+      </Card>
+      <Card title="Restore from JSON backup">
+        <Field label="Backup file (.json)" error={err}><input type="file" accept="application/json,.json" onChange={(e) => restore(e.target.files?.[0])} /></Field>
+      </Card>
+      {confirm.node}
+    </div>
+  );
+}
+
+function Alerts() {
+  const db = useDB();
+  const { saveSettings, adapter, toast } = useStore();
+  const s = db.settings;
+  const tog = (k: keyof Settings, label: string, hint?: string) => <Toggle checked={!!s[k]} onChange={(v) => saveSettings({ [k]: v } as Partial<Settings>)} label={label} hint={hint} />;
+  return (
+    <div className="stack">
+      <Card title="In-app alerts">
+        <div className="form">
+          {tog('alertBills', 'Upcoming bills', 'Rent, utilities, EMIs')}
+          {tog('alertRecurring', 'Recurring payments due', 'Subscriptions, family transfers, etc.')}
+          {tog('alertBudget', 'Budget critical / exceeded')}
+          {tog('alertLowBalance', 'Low account balance', 'Set the threshold per account on the Accounts page')}
+          {tog('alertCardDue', 'Credit-card due date & high utilisation')}
+          <Field label="Warn when card utilisation is above (%)"><input type="number" min={10} max={100} value={s.cardUtilWarnPct} onChange={(e) => saveSettings({ cardUtilWarnPct: Number(e.target.value) || 30 })} /></Field>
+          {tog('alertHighSpending', 'Unusually high spending', 'A day or a single expense far above your normal')}
+          {tog('alertSavingsMissed', 'Savings target at risk / missed')}
+        </div>
+      </Card>
+      <Card title="E-mail reminders">
+        {adapter.kind === 'sheets' ? (
+          <Toggle checked={s.emailReminders} onChange={async (v) => { try { await adapter.setEmailReminders(v); await saveSettings({ emailReminders: v }); toast(v ? 'Daily 8 AM reminder e-mail turned on' : 'E-mail reminders off'); } catch (e) { toast('Could not change reminders: ' + (e as Error).message, 'err'); } }} label="E-mail me at 8 AM when bills are due in the next 3 days" hint="Sent by your own Google account to your own address" />
+        ) : <p className="muted small">Available when the app runs from your Google Sheet.</p>}
+      </Card>
+    </div>
+  );
+}
+
+function Privacy() {
+  const db = useDB();
+  const { adapter, wipe, toast } = useStore();
+  const confirm = useConfirm();
+  const [url, setUrl] = useState('');
+  useEffect(() => { adapter.sheetUrl().then(setUrl).catch(() => setUrl('')); }, [adapter]);
+  return (
+    <div className="stack">
+      <Card title="Where your data lives">
+        {adapter.kind === 'sheets' ? (
+          <p className="small">🔒 Everything is stored in <b>your own Google Sheet</b>{url && <> (<a href={url} target="_blank" rel="noreferrer">open sheet</a>)</>}. The app runs inside your Google account with access set to “Only myself”, so nobody else can open it. No data is sent anywhere else, and no personal details are collected.</p>
+        ) : (
+          <p className="small">⚠️ Local mode: data is stored only in this browser's storage. Clearing browser data deletes it. Deploy to Google Apps Script (see README) to store it in your Google Sheet.</p>
+        )}
+        <p className="muted small">{db.transactions.length} transactions · {db.categories.length} categories · {db.accounts.length} accounts</p>
+      </Card>
+      <Card title="Delete all data" className="danger-zone">
+        <p className="small">Permanently removes every transaction, account, budget, goal and setting from {adapter.kind === 'sheets' ? 'your Google Sheet' : 'this browser'}. This cannot be undone.</p>
+        <div className="row gap wrap">
+          <button className="btn" onClick={() => exportJSON(db)}>Download backup first</button>
+          <button className="btn danger" onClick={async () => {
+            if (await confirm.ask({ title: 'Delete ALL data?', body: <p>This permanently deletes {db.transactions.length} transactions and everything else. Download a JSON backup first if you might want it back.</p>, confirm: 'Delete everything', requireText: 'DELETE' })) {
+              if (await wipe()) toast('All data deleted', 'info');
+            }
+          }}>Delete all data…</button>
+        </div>
+      </Card>
+      {confirm.node}
+    </div>
+  );
+}
