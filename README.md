@@ -34,6 +34,8 @@ The first time you open the URL, the app creates its tabs in your sheet (Transac
 ### Your app link
 https://script.google.com/macros/s/AKfycbxOhEu-ywaffmcbub5GY45oAtlul-LqdjtRMxcOb0SQCyngn_y5Vqx3W427Q49GJuNr/exec
 
+Short link (GitHub Pages): https://blessingstonsk.github.io/Skynza/ (forwards to the link above; set up under repo **Settings → Pages → Deploy from a branch → `main` / `/docs`**).
+
 ### Updating after code changes
 ```powershell
 npm run gas:update
