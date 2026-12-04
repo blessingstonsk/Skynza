@@ -94,7 +94,7 @@ function Shell() {
     <UICtx.Provider value={ui}>
       <div className="app">
         <aside className="side" aria-label="Main navigation">
-          <div className="brand"><span className="logo" aria-hidden>₹</span> Expense Tracker</div>
+          <div className="brand"><span className="logo" aria-hidden>₹</span><span><span className="brand-n">Skynza</span><span className="brand-t">Track every rupee. Grow every month.</span></span></div>
           <nav>
             {NAV.map((n) => (
               <a key={n.id} href={`#${n.id}`} className={cx('nav-i', page === n.id && 'on')} aria-current={page === n.id ? 'page' : undefined} onClick={(e) => { e.preventDefault(); ui.go(n.id); }}>
@@ -107,6 +107,7 @@ function Shell() {
 
         <main className="main">
           <header className="top">
+            <div className="top-brand" aria-hidden><span className="logo sm">₹</span><b>Skynza</b><span>Track every rupee. Grow every month.</span></div>
             <h1>{title}</h1>
             {monthScoped && <div className="top-month"><MonthPicker month={month} onChange={setMonth} /></div>}
             <div className="top-r">

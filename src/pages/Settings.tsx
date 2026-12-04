@@ -158,7 +158,7 @@ function Backup() {
     try {
       const json = JSON.parse(await f.text());
       const data = json?.data ?? json;
-      if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.categories)) throw new Error('This is not an Expense Tracker backup file.');
+      if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.categories)) throw new Error('This is not a Skynza backup file.');
       const next: DB = normalizeDB(data);
       if (await confirm.ask({ title: 'Restore backup?', body: <p>This replaces <b>all</b> current data ({db.transactions.length} transactions) with the backup ({next.transactions.length} transactions, exported {json.exportedAt ? new Date(json.exportedAt).toLocaleString('en-IN') : 'unknown date'}). Download a backup of the current data first if unsure.</p>, confirm: 'Replace my data' })) {
         if (await replaceAll(next)) toast('Backup restored');

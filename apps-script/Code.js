@@ -22,7 +22,7 @@ var SETTINGS_SHEET = 'Settings';
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Expense Tracker')
+    .setTitle('Skynza — Track every rupee')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
     // Lets the GitHub Pages site show the app inside a frame. Access is still "Only myself":
     // other people who load the frame get Google's sign-in / no-access page, never your data.
@@ -287,7 +287,7 @@ function dailyReminder() {
   if (!lines.length) return;
   MailApp.sendEmail({
     to: Session.getEffectiveUser().getEmail(),
-    subject: 'Expense Tracker: ' + lines.length + ' payment' + (lines.length > 1 ? 's' : '') + ' coming up',
+    subject: 'Skynza: ' + lines.length + ' payment' + (lines.length > 1 ? 's' : '') + ' coming up',
     body: 'Upcoming in the next 3 days:\n\n• ' + lines.join('\n• ') + '\n\nOpen your tracker: ' + ScriptApp.getService().getUrl(),
   });
 }
