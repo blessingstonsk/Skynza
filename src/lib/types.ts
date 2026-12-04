@@ -127,6 +127,7 @@ export interface Settings {
   lockIterations: number;
   lockTimeout: number; // minutes of inactivity before auto-lock
   lockOff: boolean; // user chose to use Skynza without a login
+  lockDevices: string; // remembered devices: comma-separated 'h:<sha256 of device key>'
 }
 
 export interface DB {

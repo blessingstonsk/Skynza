@@ -59,7 +59,12 @@ This uploads the new code and updates the same deployment, so the link above kee
 Day to day: press **＋** (or the **N** key) and type `Petrol 500`, `Swiggy 350` or `Lunch 110+120`, then Enter.
 
 ## Skynza login
-The first time Skynza opens it asks you to create a password; after that it asks for it every time and locks itself after 5 minutes without use (change this, change the password or turn it off in **Settings → Login & security**). Only a salted PBKDF2-SHA256 hash is stored, in the **Settings** tab of your Google Sheet — never the password. Forgot it? Open that sheet → Settings tab → clear the value next to `lockHash` → reload Skynza and create a new one.
+The first time Skynza opens it asks you to create a password. After that it asks for the password **every time the page loads**, unless you tick **Remember this device** on the login screen. Devices that aren't remembered also lock after 5 minutes without use.
+
+- Log out on a remembered device → that device is forgotten.
+- Changing the password, or **Settings → Login & security → Forget all devices** → every device asks again.
+- Only fingerprints are stored in the **Settings** tab of your Google Sheet: a salted PBKDF2-SHA256 hash of the password (`lockHash`) and SHA-256 fingerprints of remembered-device keys (`lockDevices`). Never the password or the device keys.
+- Forgot the password? Open that sheet → Settings tab → clear the value next to `lockHash` → reload Skynza and create a new one.
 
 ## How the numbers work
 - One transaction table for all months; pick any month/year at the top.

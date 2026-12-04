@@ -7,7 +7,7 @@ import { ImportPanel } from './Import';
 import { exportAllXLSX, exportCSV, exportJSON, txnRows } from '../lib/exporter';
 import { normalizeDB } from '../data/schema';
 import { SERIES, uid } from '../lib/defaults';
-import { checkPassword, createLock, passwordProblem, touchSession } from '../lib/lock';
+import { checkPassword, createLock, forgetDevice, passwordProblem, rememberedCount, touchSession } from '../lib/lock';
 import { useLock } from '../components/LockGate';
 
 type Tab = 'general' | 'security' | 'categories' | 'import' | 'backup' | 'alerts' | 'privacy';
@@ -249,8 +249,9 @@ function Privacy() {
 function Security() {
   const db = useDB();
   const { saveSettings, toast } = useStore();
-  const { lock } = useLock();
+  const { lock, remembered } = useLock();
   const s = db.settings;
+  const devices = rememberedCount(s.lockDevices);
   const on = !!s.lockHash;
   const [cur, setCur] = useState('');
   const [a, setA] = useState('');
@@ -266,20 +267,21 @@ function Security() {
     if (p) return setErr(p);
     if (a !== b) return setErr("The two new passwords don't match.");
     setBusy(true);
-    const ok = await saveSettings({ ...(await createLock(a)), lockOff: false });
+    const ok = await saveSettings({ ...(await createLock(a)), lockOff: false, lockDevices: '' });
     setBusy(false);
     if (ok) { touchSession(s.lockTimeout || 5); reset(); toast(on ? 'Password changed' : 'Login turned on'); }
   };
   const turnOff = async () => {
     if (!(await checkPassword(cur, s))) return setErr('Enter your current password to turn the login off.');
-    if (await saveSettings({ lockHash: '', lockSalt: '', lockOff: true })) { reset(); toast('Login turned off', 'info'); }
+    await forgetDevice('');
+    if (await saveSettings({ lockHash: '', lockSalt: '', lockOff: true, lockDevices: '' })) { reset(); toast('Login turned off', 'info'); }
   };
 
   return (
     <div className="stack">
       <Card title={on ? 'Skynza login is ON' : 'Skynza login is OFF'}>
         <p className="small">{on
-          ? 'Skynza asks for your password every time it opens, and locks itself when you are away.'
+          ? 'Your finances are protected by your Skynza password. When a device is not remembered, Skynza also locks itself after the time below without use.'
           : 'Anyone who can open your Google account in this browser can see your finances. Turn on a password below.'}</p>
         {on && (
           <div className="row gap wrap">
@@ -290,7 +292,14 @@ function Security() {
             <button type="button" className="btn" onClick={lock}>⎋ Log out now</button>
           </div>
         )}
+        {on && <p className="small">Skynza asks for the password every time the page loads{remembered ? '. This device is remembered, so it opens without the password here' : ''}.</p>}
       </Card>
+      {on && (
+        <Card title="Remembered devices">
+          <p className="small">{devices === 0 ? 'No devices are remembered — every device asks for the password.' : `${devices} device${devices > 1 ? 's are' : ' is'} remembered and open${devices > 1 ? '' : 's'} without the password${remembered ? ' (including this one)' : ''}.`} Tick <b>Remember this device</b> on the login screen to add one. Logging out on a remembered device forgets it; changing your password forgets all of them.</p>
+          <button type="button" className="btn danger" disabled={devices === 0} onClick={async () => { await forgetDevice(''); if (await saveSettings({ lockDevices: '' })) { toast('All devices forgotten — the password will be asked everywhere', 'info'); lock(); } }}>Forget all devices</button>
+        </Card>
+      )}
       <Card title={on ? 'Change password' : 'Turn on login'}>
         <form className="form" onSubmit={setPassword}>
           {on && <Field label="Current password"><input type="password" value={cur} onChange={(e) => { setCur(e.target.value); setErr(''); }} autoComplete="current-password" /></Field>}

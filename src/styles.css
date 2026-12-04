@@ -419,3 +419,5 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
 .logout { width: 100%; justify-content: flex-start; margin-bottom: 8px; }
 .side-f { display: flex; flex-direction: column; }
 @media (min-width: 861px) { .lock-now { display: none; } }
+.remember { align-items: flex-start; line-height: 1.35; }
+.remember input { margin-top: 3px; }

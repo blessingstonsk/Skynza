@@ -81,6 +81,7 @@ export function defaultSettings(): Settings {
     lockIterations: 210000,
     lockTimeout: 5,
     lockOff: false,
+    lockDevices: '',
   };
 }
 

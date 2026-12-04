@@ -45,27 +45,50 @@ export async function checkPassword(password: string, s: { lockHash: string; loc
   return sameHex(hash, unwrap(s.lockHash));
 }
 
-// ---- unlocked session (per browser tab), expires after inactivity -------------------
+// ---- unlocked session: memory only, so EVERY page load asks for the password -------
 
-const KEY = 'skynza-unlocked-until';
-// In-memory copy: browsers may block storage inside the GitHub Pages frame; then we still
-// keep the session for this page instead of re-locking every few seconds.
 let memUntil = 0;
-export function sessionValid(): boolean {
-  let stored = 0;
-  try { stored = Number(sessionStorage.getItem(KEY) || 0); } catch { /* blocked */ }
-  // sessionStorage wins when it works (lets "Log out" and expiry apply across reloads).
-  const until = stored || memUntil;
-  return until > Date.now();
+export const sessionValid = () => memUntil > Date.now();
+export function touchSession(minutes: number) { memUntil = Date.now() + Math.max(1, minutes) * 60000; }
+export function endSession() { memUntil = 0; }
+
+// ---- "Remember this device" ----------------------------------------------------------
+// The device keeps a random 256-bit key in its own storage; the sheet keeps only a SHA-256
+// fingerprint of it. Changing the password or "Forget all devices" empties the list.
+
+const DEVICE = 'skynza-device-key';
+async function sha256Hex(s: string) { return toHex(await crypto.subtle.digest('SHA-256', enc.encode(s))); }
+const deviceList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
+
+function deviceKey(): string | null {
+  try { return localStorage.getItem(DEVICE); } catch { return null; }
 }
-export function touchSession(minutes: number) {
-  memUntil = Date.now() + Math.max(1, minutes) * 60000;
-  try { sessionStorage.setItem(KEY, String(memUntil)); } catch { /* storage blocked: memory only */ }
+
+/** Is this browser one of the remembered devices? */
+export async function isRememberedDevice(lockDevices: string): Promise<boolean> {
+  const k = deviceKey();
+  if (!k || !lockDevices) return false;
+  return deviceList(lockDevices).includes(`h:${await sha256Hex(k)}`);
 }
-export function endSession() {
-  memUntil = 0;
-  try { sessionStorage.removeItem(KEY); } catch { /* ignore */ }
+
+/** Remember this browser; returns the new lockDevices value to save (null if storage is blocked). */
+export async function rememberDevice(lockDevices: string): Promise<string | null> {
+  const k = toHex(crypto.getRandomValues(new Uint8Array(32)));
+  try { localStorage.setItem(DEVICE, k); } catch { return null; }
+  if (deviceKey() !== k) return null;
+  return [...deviceList(lockDevices), `h:${await sha256Hex(k)}`].slice(-20).join(',');
 }
+
+/** Forget this browser; returns the new lockDevices value to save. */
+export async function forgetDevice(lockDevices: string): Promise<string> {
+  const k = deviceKey();
+  try { localStorage.removeItem(DEVICE); } catch { /* ignore */ }
+  if (!k) return lockDevices;
+  const mine = `h:${await sha256Hex(k)}`;
+  return deviceList(lockDevices).filter((x) => x !== mine).join(',');
+}
+
+export const rememberedCount = (lockDevices: string) => deviceList(lockDevices).length;
 
 // ---- brute-force throttle: 5 wrong tries → wait 30s (grows each time) -----------------
 
