@@ -7,6 +7,7 @@ import { alerts as computeAlerts } from './lib/smart';
 import { TxnForm } from './components/TxnForm';
 import { QuickAdd } from './components/QuickAdd';
 import { Modal, Spinner, cx } from './components/ui';
+import { LockGate, useLock } from './components/LockGate';
 import Dashboard from './pages/Dashboard';
 import Transactions from './pages/Transactions';
 import BudgetPage from './pages/Budget';
@@ -46,12 +47,22 @@ export default function App() {
       <button className="btn primary" onClick={reload}>Try again</button>
     </div>
   );
-  return <Shell />;
+  return <Themed><LockGate><Shell /></LockGate></Themed>;
+}
+
+/** Applies the chosen theme everywhere, including the login screen. */
+function Themed({ children }: { children: ReactNode }) {
+  const t = useDB().settings.theme;
+  useEffect(() => {
+    if (t === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  }, [t]);
+  return <>{children}</>;
 }
 
 function Shell() {
   const db = useDB();
   const { syncing, toasts, dismissToast, adapter, newTxn } = useStore();
+  const { lock, enabled: lockOn } = useLock();
   const [page, setPage] = useState<Page>(readHash);
   const [month, setMonth] = useState(currentYm());
   const [editing, setEditing] = useState<Transaction | null>(null);
@@ -65,10 +76,6 @@ function Shell() {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
-  useEffect(() => {
-    const t = db.settings.theme;
-    if (t === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
-  }, [db.settings.theme]);
   // keyboard: "n" opens quick add
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -102,7 +109,10 @@ function Shell() {
               </a>
             ))}
           </nav>
-          <div className="side-f muted small">{adapter.kind === 'sheets' ? '🔒 Saved to your Google Sheet' : '⚠️ Local mode — data stays in this browser'}</div>
+          <div className="side-f muted small">
+            {lockOn && <button type="button" className="btn sm ghost logout" onClick={lock}>⎋ Log out</button>}
+            <span>{adapter.kind === 'sheets' ? '🔒 Saved to your Google Sheet' : '⚠️ Local mode — data stays in this browser'}</span>
+          </div>
         </aside>
 
         <main className="main">
@@ -111,6 +121,7 @@ function Shell() {
             <h1>{title}</h1>
             {monthScoped && <div className="top-month"><MonthPicker month={month} onChange={setMonth} /></div>}
             <div className="top-r">
+              {lockOn && <button type="button" className="icon-btn lock-now" onClick={lock} aria-label="Log out" title="Log out">⎋</button>}
               <span className={cx('sync', syncing > 0 && 'on')} aria-live="polite">{syncing > 0 ? 'Saving…' : ''}</span>
               <button type="button" className="icon-btn bell" onClick={() => setBell(true)} aria-label={`Alerts (${alerts.length})`}>
                 🔔{alerts.length > 0 && <span className={cx('dot', alerts.some((a) => a.level === 'bad') && 'bad')}>{alerts.length}</span>}

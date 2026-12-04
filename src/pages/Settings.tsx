@@ -7,8 +7,10 @@ import { ImportPanel } from './Import';
 import { exportAllXLSX, exportCSV, exportJSON, txnRows } from '../lib/exporter';
 import { normalizeDB } from '../data/schema';
 import { SERIES, uid } from '../lib/defaults';
+import { checkPassword, createLock, passwordProblem, touchSession } from '../lib/lock';
+import { useLock } from '../components/LockGate';
 
-type Tab = 'general' | 'categories' | 'import' | 'backup' | 'alerts' | 'privacy';
+type Tab = 'general' | 'security' | 'categories' | 'import' | 'backup' | 'alerts' | 'privacy';
 const GROUPS: { value: CategoryGroup; label: string }[] = [
   { value: 'family', label: 'Family / support' }, { value: 'food', label: 'Food' }, { value: 'transport', label: 'Transport' }, { value: 'housing', label: 'Housing' },
   { value: 'bills', label: 'Bills & utilities' }, { value: 'debt', label: 'EMI / debt' }, { value: 'shopping', label: 'Shopping' }, { value: 'health', label: 'Health' },
@@ -22,7 +24,7 @@ export default function SettingsPage() {
   return (
     <div className="stack-l">
       <div className="tabs" role="tablist">
-        {([['general', 'General'], ['categories', 'Categories'], ['import', 'Import'], ['backup', 'Export & backup'], ['alerts', 'Alerts'], ['privacy', 'Data & privacy']] as [Tab, string][]).map(([v, l]) => (
+        {([['general', 'General'], ['security', 'Login & security'], ['categories', 'Categories'], ['import', 'Import'], ['backup', 'Export & backup'], ['alerts', 'Alerts'], ['privacy', 'Data & privacy']] as [Tab, string][]).map(([v, l]) => (
           <button key={v} role="tab" aria-selected={tab === v} className={cx(tab === v && 'on')} onClick={() => setTab(v)}>{l}</button>
         ))}
       </div>
@@ -32,6 +34,7 @@ export default function SettingsPage() {
       {tab === 'backup' && <Backup />}
       {tab === 'alerts' && <Alerts />}
       {tab === 'privacy' && <Privacy />}
+      {tab === 'security' && <Security />}
     </div>
   );
 }
@@ -239,6 +242,70 @@ function Privacy() {
         </div>
       </Card>
       {confirm.node}
+    </div>
+  );
+}
+
+function Security() {
+  const db = useDB();
+  const { saveSettings, toast } = useStore();
+  const { lock } = useLock();
+  const s = db.settings;
+  const on = !!s.lockHash;
+  const [cur, setCur] = useState('');
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const reset = () => { setCur(''); setA(''); setB(''); setErr(''); };
+
+  const setPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (on && !(await checkPassword(cur, s))) return setErr('Current password is wrong.');
+    const p = passwordProblem(a);
+    if (p) return setErr(p);
+    if (a !== b) return setErr("The two new passwords don't match.");
+    setBusy(true);
+    const ok = await saveSettings({ ...(await createLock(a)), lockOff: false });
+    setBusy(false);
+    if (ok) { touchSession(s.lockTimeout || 5); reset(); toast(on ? 'Password changed' : 'Login turned on'); }
+  };
+  const turnOff = async () => {
+    if (!(await checkPassword(cur, s))) return setErr('Enter your current password to turn the login off.');
+    if (await saveSettings({ lockHash: '', lockSalt: '', lockOff: true })) { reset(); toast('Login turned off', 'info'); }
+  };
+
+  return (
+    <div className="stack">
+      <Card title={on ? 'Skynza login is ON' : 'Skynza login is OFF'}>
+        <p className="small">{on
+          ? 'Skynza asks for your password every time it opens, and locks itself when you are away.'
+          : 'Anyone who can open your Google account in this browser can see your finances. Turn on a password below.'}</p>
+        {on && (
+          <div className="row gap wrap">
+            <Field label="Lock automatically after">
+              <Select value={String(s.lockTimeout || 5)} onChange={(e) => saveSettings({ lockTimeout: Number(e.target.value) })}
+                options={[1, 5, 15, 30, 60].map((m) => ({ value: String(m), label: `${m} minute${m > 1 ? 's' : ''} of no use` }))} />
+            </Field>
+            <button type="button" className="btn" onClick={lock}>⎋ Log out now</button>
+          </div>
+        )}
+      </Card>
+      <Card title={on ? 'Change password' : 'Turn on login'}>
+        <form className="form" onSubmit={setPassword}>
+          {on && <Field label="Current password"><input type="password" value={cur} onChange={(e) => { setCur(e.target.value); setErr(''); }} autoComplete="current-password" /></Field>}
+          <div className="grid2">
+            <Field label="New password (min 4 characters)"><input type="password" value={a} onChange={(e) => { setA(e.target.value); setErr(''); }} autoComplete="new-password" /></Field>
+            <Field label="Confirm new password"><input type="password" value={b} onChange={(e) => { setB(e.target.value); setErr(''); }} autoComplete="new-password" /></Field>
+          </div>
+          {err && <div className="note bad" role="alert">{err}</div>}
+          <div className="row gap wrap">
+            <button className="btn primary" type="submit" disabled={busy || !a || !b || (on && !cur)}>{on ? 'Change password' : 'Turn on login'}</button>
+            {on && <button type="button" className="btn ghost danger-t" disabled={!cur} onClick={turnOff}>Turn login off</button>}
+          </div>
+        </form>
+        <p className="muted small">Only a salted, scrambled fingerprint (PBKDF2-SHA256) is saved in your sheet's Settings tab — never the password. Forgot it? Delete the value next to <b>lockHash</b> in that tab and reload.</p>
+      </Card>
     </div>
   );
 }

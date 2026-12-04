@@ -121,6 +121,12 @@ export interface Settings {
   cardUtilWarnPct: number;
   emailReminders: boolean;
   theme: 'system' | 'light' | 'dark';
+  // Skynza login (app lock). Only a salted PBKDF2 hash is stored, never the password.
+  lockHash: string; // 'h:<hex>' or '' when no password set
+  lockSalt: string; // 'h:<hex>'
+  lockIterations: number;
+  lockTimeout: number; // minutes of inactivity before auto-lock
+  lockOff: boolean; // user chose to use Skynza without a login
 }
 
 export interface DB {

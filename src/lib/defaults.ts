@@ -76,6 +76,11 @@ export function defaultSettings(): Settings {
     cardUtilWarnPct: 30,
     emailReminders: false,
     theme: 'system',
+    lockHash: '',
+    lockSalt: '',
+    lockIterations: 210000,
+    lockTimeout: 5,
+    lockOff: false,
   };
 }
 
