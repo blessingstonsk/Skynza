@@ -105,6 +105,11 @@ export default function Dashboard() {
                 <div className="muted small">Forecast for {monthLabel(month, true)}</div>
                 <div className="small">Expenses ≈ <b className="money">{inr(f.expectedExpense)}</b></div>
                 <div className="small">Closing balance ≈ <b className={cx('money', f.expectedClosing < 0 && 't-neg')}>{inr(f.expectedClosing)}</b></div>
+                <div className="small muted">
+                  If everyday spending stays at ~{inr(Math.round(f.everydayDaily))}/day for {f.daysLeft - 1} more day{f.daysLeft - 1 !== 1 ? 's' : ''}
+                  {f.pendingRecurring > 0 ? `, plus ${inr(f.pendingRecurring)} of upcoming bills` : ''}. Family, rent, bills and one-off purchases (₹750+) are counted once, not repeated.
+                  {f.basedOnDays < 7 && !f.hasHistory ? ` Rough estimate — only ${f.basedOnDays} day${f.basedOnDays !== 1 ? 's' : ''} of data.` : ''}
+                </div>
               </div>
             )}
             {f.budgetRemaining === null && target === 0 && (

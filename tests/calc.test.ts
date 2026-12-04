@@ -118,6 +118,30 @@ describe('budgets', () => {
     expect(bs.total).toBe(25000);
     expect(bs.spent).toBe(20500.3);
   });
+  it('forecast does not multiply one-off and monthly payments by the days left (Dec 2026 statement)', () => {
+    const db = emptyDB();
+    db.accounts[0].openingBalance = 446.68;
+    const D = '2026-12-0';
+    const rows: [string, 'income' | 'expense', number, string][] = [
+      ['1', 'income', 35000, 'salary'], ['1', 'expense', 20000, 'family'], ['1', 'expense', 670, 'misc'], ['1', 'expense', 210, 'misc'],
+      ['1', 'expense', 160, 'misc'], ['1', 'expense', 65, 'misc'], ['1', 'expense', 45, 'misc'], ['1', 'income', 165, 'otherincome'],
+      ['1', 'expense', 106.8, 'transport'], ['1', 'expense', 145, 'misc'], ['1', 'expense', 220, 'misc'], ['1', 'expense', 500, 'misc'],
+      ['1', 'expense', 2500, 'rent'], ['1', 'income', 2500, 'otherincome'], ['1', 'expense', 2359, 'shopping'], ['1', 'expense', 110, 'misc'],
+      ['2', 'expense', 55, 'misc'], ['2', 'expense', 959, 'food'], ['2', 'expense', 106.8, 'transport'], ['2', 'expense', 120, 'food'],
+      ['2', 'expense', 20, 'food'], ['2', 'expense', 150, 'misc'], ['2', 'expense', 200, 'misc'], ['3', 'expense', 45, 'food'],
+      ['3', 'expense', 100, 'misc'], ['3', 'income', 200, 'otherincome'], ['3', 'expense', 37, 'food'], ['3', 'expense', 120, 'misc'],
+      ['3', 'expense', 796, 'shopping'], ['4', 'expense', 20, 'food'],
+    ];
+    db.transactions = rows.map(([d, type, amount, categoryId]) => tx({ date: D + d, type, amount, categoryId }));
+    const s = monthSummary(db, '2026-12');
+    expect(s.closing).toBe(8492.08); // matches the bank statement
+    const f = forecast(db, '2026-12', s, '2026-12-04');
+    // Everyday spending (excludes family ₹20,000, rent ₹2,500, Amazon ₹2,359, Blinkit ₹959, Flipkart ₹796):
+    // ₹3,205.60 over 4 days → ₹801.40/day for 27 more days
+    expect(f.everydayDaily).toBe(801.4);
+    expect(f.expectedExpense).toBeCloseTo(29819.6 + 801.4 * 27, 0);
+    expect(f.expectedExpense).toBeLessThan(60000); // was ₹2,31,101.90 before the fix
+  });
   it('forecast for current month is consistent', () => {
     const db = sample();
     const f = forecast(db, '2026-09', monthSummary(db, '2026-09'), '2026-09-10');

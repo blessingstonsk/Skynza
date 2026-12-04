@@ -334,6 +334,9 @@ export interface Forecast {
   expectedIncome: number;
   expectedClosing: number;
   pendingRecurring: number; // expense recurring still due this month
+  everydayDaily: number; // projected everyday spending per remaining day
+  basedOnDays: number; // days of this month the projection is based on
+  hasHistory: boolean; // previous months were blended in
   dailyAllowance: number | null; // null when no budget/income basis
   budgetRemaining: number | null;
   projectedOverBudget: number; // > 0 when projected to overspend
@@ -353,7 +356,7 @@ export function forecast(db: DB, m: string, s = monthSummary(db, m), now = today
     return {
       isCurrent: false, daysElapsed: past ? dim : 0, daysLeft: past ? 0 : dim,
       avgDaily: past ? s.expense / dim : 0, expectedExpense: s.expense, expectedIncome: s.income, expectedClosing: s.closing,
-      pendingRecurring: 0, dailyAllowance: null, budgetRemaining: budget ? fromP(toP(budget) - spentScopeP) : null, projectedOverBudget: budget ? Math.max(0, fromP(spentScopeP - toP(budget))) : 0,
+      pendingRecurring: 0, everydayDaily: 0, basedOnDays: past ? dim : 0, hasHistory: false, dailyAllowance: null, budgetRemaining: budget ? fromP(toP(budget) - spentScopeP) : null, projectedOverBudget: budget ? Math.max(0, fromP(spentScopeP - toP(budget))) : 0,
     };
   }
   const day = parseYmd(now).getDate();
@@ -372,13 +375,24 @@ export function forecast(db: DB, m: string, s = monthSummary(db, m), now = today
       if (inScope(emiCat)) pendScopeP += toP(d.emi);
     }
   }
-  // Variable run-rate: non-recurring spending so far / days elapsed (today counted only if it has spending).
-  const isVar = (t: Transaction) => t.type === 'expense' && !t.recurring && !t.recurringId;
+  // Run-rate: only EVERYDAY spending is projected forward (today counted only if it has spending).
+  // Not projected — they count once, already inside s.expense:
+  //  • recurring items and fixed categories (family support, rent, bills, EMI, savings): monthly, not daily
+  //  • large one-off purchases (≥ ₹750, or 5× your typical purchase if that is higher), e.g. Amazon orders
+  const typicalP = (() => {
+    const from = addDays(now, -90);
+    const a = db.transactions.filter((t) => t.type === 'expense' && t.date >= from && t.date <= now).map((t) => toP(t.amount)).sort((x, y) => x - y);
+    return a.length ? a[a.length >> 1] : 0;
+  })();
+  const oneOffP = Math.max(75000, typicalP * 5);
+  const isVar = (t: Transaction) =>
+    t.type === 'expense' && !t.recurring && !t.recurringId && topCat(idx, t)?.nature !== 'fixed' && toP(t.amount) < oneOffP;
   const variableSoFarP = s.txns.filter(isVar).reduce((a, t) => a + toP(t.amount), 0);
   const variableScopeP = s.txns.filter((t) => isVar(t) && inScope(t.categoryId)).reduce((a, t) => a + toP(t.amount), 0);
   const elapsed = Math.max(1, day - 1 + (s.txns.some((t) => t.date === now && t.type === 'expense') ? 1 : 0));
   let rateP = variableSoFarP / elapsed;
   let rateScopeP = variableScopeP / elapsed;
+  let hasHistory = false;
   // Early in the month one big purchase would dominate the run-rate, so for the first week blend in
   // the previous 3 months' average daily variable spending.
   if (elapsed < 7) {
@@ -386,6 +400,7 @@ export function forecast(db: DB, m: string, s = monthSummary(db, m), now = today
     const hist = db.transactions.filter((t) => isVar(t) && t.date >= histFrom && t.date <= histTo);
     const activeMonths = new Set(db.transactions.filter((t) => t.date >= histFrom && t.date <= histTo).map((t) => t.date.slice(0, 7))).size;
     if (activeMonths > 0) {
+      hasHistory = true;
       const days = activeMonths * 30.4;
       const hAll = hist.reduce((a, t) => a + toP(t.amount), 0) / days;
       const hScope = hist.filter((t) => inScope(t.categoryId)).reduce((a, t) => a + toP(t.amount), 0) / days;
@@ -410,6 +425,9 @@ export function forecast(db: DB, m: string, s = monthSummary(db, m), now = today
     expectedIncome: fromP(expIncP),
     expectedClosing: fromP(openingP + expIncP - expExpP),
     pendingRecurring: fromP(pendExpP),
+    everydayDaily: fromP(Math.round(rateP)),
+    basedOnDays: elapsed,
+    hasHistory,
     dailyAllowance: allowance === null ? null : fromP(Math.round(allowance)),
     budgetRemaining: budget ? fromP(toP(budget) - spentScopeP) : null,
     projectedOverBudget: budget ? Math.max(0, fromP(expScopeP - toP(budget))) : 0,
