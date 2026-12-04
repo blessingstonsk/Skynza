@@ -23,7 +23,10 @@ var SETTINGS_SHEET = 'Settings';
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('Expense Tracker')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
+    // Lets the GitHub Pages site show the app inside a frame. Access is still "Only myself":
+    // other people who load the frame get Google's sign-in / no-access page, never your data.
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
 // ----------------------------------------------------------------- helpers
