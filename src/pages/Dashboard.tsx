@@ -78,11 +78,19 @@ export default function Dashboard() {
               <div className="big"><Money v={bal.liquid} /></div>
               {bal.cardOutstanding > 0 && <div className="small muted">Card dues {inr(bal.cardOutstanding)} · Net {inr(bal.net)}</div>}
             </div>
+            {isCur && f.fundsSource !== 'none' && (
+              <div>
+                <div className="muted small">{f.fundsSource === 'salary' ? 'Salary left this month' : 'Income left this month'}</div>
+                <div className={cx('big', f.fundsLeft < 0 && 't-neg')}><Money v={f.fundsLeft} /></div>
+                <Progress value={f.funds > 0 ? (s.expense / f.funds) * 100 : 0} level={budgetLevel(f.funds > 0 ? (s.expense / f.funds) * 100 : 0)} label="Salary used" thin />
+                <div className="small muted">{inr(s.expense)} spent of {inr(f.funds)} {f.fundsSource === 'salary' ? 'salary' : 'income'}</div>
+              </div>
+            )}
             {f.dailyAllowance !== null && isCur && (
               <div>
                 <div className="muted small">You can spend per day</div>
-                <div className={cx('big', f.dailyAllowance < 0 && 't-neg')}><Money v={Math.max(0, f.dailyAllowance)} /></div>
-                <div className="small muted">{f.daysLeft} day{f.daysLeft !== 1 ? 's' : ''} left{f.pendingRecurring > 0 ? ` · after ${inr(f.pendingRecurring)} upcoming bills` : ''}</div>
+                <div className={cx('big', f.dailyAllowance <= 0 && 't-neg')}><Money v={Math.max(0, f.dailyAllowance)} /></div>
+                <div className="small muted">so it lasts till {prettyDate(monthEnd(month))} · {f.daysLeft} day{f.daysLeft !== 1 ? 's' : ''} left{f.pendingRecurring > 0 ? ` · after ${inr(f.pendingRecurring)} upcoming bills` : ''}</div>
               </div>
             )}
             {f.budgetRemaining !== null && (
@@ -100,20 +108,31 @@ export default function Dashboard() {
                 <Progress value={(s.savings / target) * 100} level={s.savings >= target ? 'good' : 'neutral'} label="Savings target" thin />
               </div>
             )}
-            {f.isCurrent && hasData && (
+            {f.isCurrent && hasData && f.fundsSource !== 'none' && (
               <div>
-                <div className="muted small">Forecast for {monthLabel(month, true)}</div>
-                <div className="small">Expenses ≈ <b className="money">{inr(f.expectedExpense)}</b></div>
-                <div className="small">Closing balance ≈ <b className={cx('money', f.expectedClosing < 0 && 't-neg')}>{inr(f.expectedClosing)}</b></div>
+                <div className="muted small">At your current pace</div>
+                {f.runsOutOn ? (
+                  <>
+                    <div className="big t-neg">{f.fundsLeft <= 0 ? 'Salary used up' : `Runs out ~${prettyDate(f.runsOutOn)}`}</div>
+                    <div className="small">
+                      Everyday spending ~<b className="money">{inr(Math.round(f.everydayDaily))}/day</b> vs <b className="money">{inr(f.safeDaily)}/day</b> you can afford.
+                      {f.everydayDaily > f.safeDaily ? <> Cut about <b className="money">{inr(Math.ceil(f.everydayDaily - f.safeDaily))}/day</b> to last the month.</> : null}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="big t-pos">Lasts the month</div>
+                    <div className="small">About <b className="money">{inr(f.leftAtMonthEnd)}</b> of your {f.fundsSource === 'salary' ? 'salary' : 'income'} left on {prettyDate(monthEnd(month))}.</div>
+                  </>
+                )}
                 <div className="small muted">
-                  If everyday spending stays at ~{inr(Math.round(f.everydayDaily))}/day for {f.daysLeft - 1} more day{f.daysLeft - 1 !== 1 ? 's' : ''}
-                  {f.pendingRecurring > 0 ? `, plus ${inr(f.pendingRecurring)} of upcoming bills` : ''}. Family, rent, bills and one-off purchases (₹750+) are counted once, not repeated.
-                  {f.basedOnDays < 7 && !f.hasHistory ? ` Rough estimate — only ${f.basedOnDays} day${f.basedOnDays !== 1 ? 's' : ''} of data.` : ''}
+                  Only {f.fundsSource === 'salary' ? 'your salary' : "this month's income"} is counted. Family, rent, bills and one-off purchases (₹750+) count once; only everyday spending is projected.
+                  {f.basedOnDays < 7 && !f.hasHistory ? ` Rough — based on ${f.basedOnDays} day${f.basedOnDays !== 1 ? 's' : ''} of data.` : ''}
                 </div>
               </div>
             )}
             {f.budgetRemaining === null && target === 0 && (
-              <p className="muted small">Set a <button className="link" onClick={() => go('budget')}>monthly budget</button> and savings target to see your daily allowance and progress.</p>
+              <p className="muted small">Set a <button className="link" onClick={() => go('budget')}>monthly budget</button> or savings target to track them here.</p>
             )}
           </div>
         </Card>

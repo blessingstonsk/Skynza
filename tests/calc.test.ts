@@ -141,6 +141,24 @@ describe('budgets', () => {
     expect(f.everydayDaily).toBe(801.4);
     expect(f.expectedExpense).toBeCloseTo(29819.6 + 801.4 * 27, 0);
     expect(f.expectedExpense).toBeLessThan(60000); // was ₹2,31,101.90 before the fix
+
+    // Salary-only view: other money received (₹2,500 + ₹165 + ₹200) and the opening balance are not counted.
+    expect(f.fundsSource).toBe('salary');
+    expect(f.funds).toBe(35000);
+    expect(f.fundsLeft).toBe(5180.4); // 35,000 − 29,819.60
+    expect(f.safeDaily).toBe(185); // 5,180.40 over 28 days (incl. today)
+    expect(f.dailyAllowance).toBe(185);
+    // ₹801.40/day covers 6 more days (5–10 Dec), so the salary runs out on 11 Dec
+    expect(f.runsOutOn).toBe('2026-12-11');
+    expect(f.shortBy).toBeCloseTo(801.4 * 27 - 5180.4, 1);
+    expect(f.leftAtMonthEnd).toBe(0);
+
+    // Same month, gentler everyday spending: the big one-offs + only five small purchases (₹45+20+45+37+20)
+    const calm = { ...db, transactions: db.transactions.filter((t) => t.type === 'income' || t.amount >= 750 || [20, 37, 45].includes(t.amount)) };
+    const g = forecast(calm, '2026-12', monthSummary(calm, '2026-12'), '2026-12-04');
+    expect(g.everydayDaily).toBe(41.75); // ₹167 over 4 days
+    expect(g.runsOutOn).toBe('');
+    expect(g.leftAtMonthEnd).toBe(35000 - 26614 - 167 - 41.75 * 27); // ₹7,091.75 left on 31 Dec
   });
   it('forecast for current month is consistent', () => {
     const db = sample();

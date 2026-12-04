@@ -1,7 +1,7 @@
 import type { DB, Transaction, TxnType } from './types';
 import { KEYWORD_RULES } from './defaults';
 import { fromP, inr, pctStr, toP } from './money';
-import { addDays, monthLabel, shiftYm, today as todayStr, ym } from './dates';
+import { addDays, monthLabel, prettyDate, shiftYm, today as todayStr, ym } from './dates';
 import {
   balanceSummary, budgetStatus, cardStats, forecast, goalProgress, indexDB, LEVEL_LABEL, monthSummary, topCat, upcoming,
   type PeriodSummary,
@@ -128,6 +128,12 @@ export function insights(db: DB, m: string, s: PeriodSummary = monthSummary(db, 
     out.push({ id: `bud-${r.category.id}`, tone: r.level === 'over' ? 'bad' : 'warn', icon: r.category.icon || '⚠️', text: r.level === 'over' ? `${r.category.name} is over budget by ${inr(r.spent - r.budget)} (${pctStr(r.pct)} used).` : `You have already used ${pctStr(r.pct)} of your monthly ${r.category.name} budget.` }),
   );
   // Forecast vs budget
+  if (f.isCurrent && f.runsOutOn && f.fundsSource === 'salary')
+    out.push({ id: 'runout', tone: 'bad', icon: '⏳', text: f.fundsLeft <= 0
+      ? `You've already spent your whole salary this month (${inr(-f.fundsLeft)} over).`
+      : `At this pace your salary runs out around ${prettyDate(f.runsOutOn)}. Keep everyday spending under ${inr(f.safeDaily)}/day to last the month.` });
+  else if (f.isCurrent && f.fundsSource === 'salary' && f.basedOnDays >= 3)
+    out.push({ id: 'lasts', tone: 'good', icon: '✅', text: `Your salary should last the month, with about ${inr(f.leftAtMonthEnd)} left over.` });
   if (f.isCurrent && f.projectedOverBudget > 0) out.push({ id: 'fc', tone: 'bad', icon: '📈', text: `At your current spending rate, you may exceed your monthly budget by ${inr(f.projectedOverBudget)}.` });
   // Month over month per category (only meaningful amounts)
   if (prev.count > 0) {

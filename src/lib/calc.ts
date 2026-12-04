@@ -340,6 +340,28 @@ export interface Forecast {
   dailyAllowance: number | null; // null when no budget/income basis
   budgetRemaining: number | null;
   projectedOverBudget: number; // > 0 when projected to overspend
+  // ---- Salary-based view: only the money you actually earned this month is available to spend.
+  fundsSource: 'salary' | 'income' | 'none'; // salary if received this month, else all income
+  funds: number; // this month's salary (or income if no salary yet)
+  fundsLeft: number; // funds − spent so far (can be < 0 if already overspent)
+  safeDaily: number; // spend per day so the money lasts the month (after upcoming bills)
+  projectedNeed: number; // money still needed this month at the current pace (everyday + bills)
+  leftAtMonthEnd: number; // fundsLeft − projectedNeed, when it lasts (≥ 0)
+  runsOutOn: string; // date the money runs out at the current pace ('' if it lasts)
+  shortBy: number; // how much more you'd need at the current pace (0 if it lasts)
+}
+
+/** Salary received in month m (falls back to all income when no salary is recorded yet). */
+function monthFunds(s: PeriodSummary, idx: Index): { source: Forecast['fundsSource']; p: number } {
+  let salP = 0;
+  for (const t of s.txns) {
+    if (t.type !== 'income') continue;
+    const c = topCat(idx, t);
+    if (c && (c.id === 'salary' || /salary|stipend/i.test(c.name))) salP += toP(t.amount);
+  }
+  if (salP > 0) return { source: 'salary', p: salP };
+  if (s.income > 0) return { source: 'income', p: toP(s.income) };
+  return { source: 'none', p: 0 };
 }
 
 export function forecast(db: DB, m: string, s = monthSummary(db, m), now = todayStr()): Forecast {
@@ -351,9 +373,13 @@ export function forecast(db: DB, m: string, s = monthSummary(db, m), now = today
   // Budget comparisons only include budgeted categories unless an overall limit is set.
   const inScope = (catId: string) => !bs.scope || bs.scope.has(idx.cat.get(catId)?.parentId || catId);
   const spentScopeP = toP(bs.spent);
+  const funds = monthFunds(s, idx);
+  const fundsLeftP = funds.p - toP(s.expense);
   if (m !== cur) {
     const past = m < cur;
     return {
+      fundsSource: funds.source, funds: fromP(funds.p), fundsLeft: fromP(fundsLeftP), safeDaily: 0, projectedNeed: 0,
+      leftAtMonthEnd: fromP(Math.max(0, fundsLeftP)), runsOutOn: '', shortBy: fromP(Math.max(0, -fundsLeftP)),
       isCurrent: false, daysElapsed: past ? dim : 0, daysLeft: past ? 0 : dim,
       avgDaily: past ? s.expense / dim : 0, expectedExpense: s.expense, expectedIncome: s.income, expectedClosing: s.closing,
       pendingRecurring: 0, everydayDaily: 0, basedOnDays: past ? dim : 0, hasHistory: false, dailyAllowance: null, budgetRemaining: budget ? fromP(toP(budget) - spentScopeP) : null, projectedOverBudget: budget ? Math.max(0, fromP(spentScopeP - toP(budget))) : 0,
@@ -381,7 +407,11 @@ export function forecast(db: DB, m: string, s = monthSummary(db, m), now = today
   //  • large one-off purchases (≥ ₹750, or 5× your typical purchase if that is higher), e.g. Amazon orders
   const typicalP = (() => {
     const from = addDays(now, -90);
-    const a = db.transactions.filter((t) => t.type === 'expense' && t.date >= from && t.date <= now).map((t) => toP(t.amount)).sort((x, y) => x - y);
+    // typical everyday purchase: ignore monthly/fixed payments (family support, rent, bills…)
+    const a = db.transactions
+      .filter((t) => t.type === 'expense' && t.date >= from && t.date <= now && topCat(idx, t)?.nature !== 'fixed')
+      .map((t) => toP(t.amount))
+      .sort((x, y) => x - y);
     return a.length ? a[a.length >> 1] : 0;
   })();
   const oneOffP = Math.max(75000, typicalP * 5);
@@ -413,10 +443,31 @@ export function forecast(db: DB, m: string, s = monthSummary(db, m), now = today
   const expScopeP = spentScopeP + Math.round(rateScopeP * remainingVariableDays) + pendScopeP;
   const expIncP = toP(s.income) + pendIncP;
   const openingP = toP(s.opening);
+  // Salary-based: what's left of this month's salary, after bills still due, spread over the days left.
+  const safeDailyP = Math.max(0, (fundsLeftP - pendExpP - toP(db.settings.monthlySavingsTarget)) / daysLeft);
+  const needP = Math.round(rateP * remainingVariableDays) + pendExpP;
+  let runsOutOn = '';
+  if (funds.source !== 'none' && needP > fundsLeftP) {
+    if (fundsLeftP <= 0) runsOutOn = now;
+    else if (rateP <= 0) runsOutOn = monthEnd(m);
+    else {
+      const days = Math.floor(fundsLeftP / rateP); // full days covered, starting tomorrow
+      const d = addDays(now, days + 1);
+      runsOutOn = d > monthEnd(m) ? monthEnd(m) : d;
+    }
+  }
   let allowance: number | null = null;
   if (budget) allowance = (toP(budget) - spentScopeP - pendScopeP) / daysLeft;
-  else if (s.income > 0 || pendIncP > 0) allowance = (expIncP - toP(db.settings.monthlySavingsTarget) - toP(s.expense) - pendExpP) / daysLeft;
+  else if (funds.source !== 'none') allowance = Math.floor(safeDailyP / 100) * 100; // whole rupees, rounded down
   return {
+    fundsSource: funds.source,
+    funds: fromP(funds.p),
+    fundsLeft: fromP(fundsLeftP),
+    safeDaily: fromP(Math.floor(safeDailyP / 100) * 100),
+    projectedNeed: fromP(needP),
+    leftAtMonthEnd: fromP(Math.max(0, fundsLeftP - needP)),
+    runsOutOn,
+    shortBy: fromP(Math.max(0, needP - fundsLeftP)),
     isCurrent: true,
     daysElapsed: day,
     daysLeft,
