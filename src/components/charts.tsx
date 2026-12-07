@@ -71,7 +71,7 @@ export function SpendBars({ data, height = 200, labelFmt, tickFmt, avg }: { data
           <YAxis tickFormatter={inrShort} tick={{ fill: th.axis, fontSize: 11 }} axisLine={false} tickLine={false} width={50} />
           <Tooltip content={<Tip labelFmt={labelFmt} />} cursor={{ fill: th.grid, opacity: 0.5 }} />
           {avg !== undefined && avg > 0 && <ReferenceLine y={avg} stroke={th.axis} strokeDasharray="4 4" label={{ value: `avg ${inrShort(avg)}`, position: 'insideTopRight', fill: th.axis, fontSize: 11 }} />}
-          <Bar dataKey="amount" name="Spent" fill={th.series[0]} radius={[4, 4, 0, 0]} maxBarSize={28} />
+          <Bar dataKey="amount" name="Spent" fill={th.series[0]} radius={[4, 4, 0, 0]} maxBarSize={28} animationDuration={800} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -90,7 +90,7 @@ export function CategoryDonut({ items, total, onPick, max = 7 }: { items: CatAmo
       <div className="donut" role="img" aria-label="Spending by category">
         <ResponsiveContainer>
           <PieChart>
-            <Pie data={data} dataKey="amount" nameKey="name" innerRadius="62%" outerRadius="100%" paddingAngle={data.length > 1 ? 1.5 : 0} stroke="none" isAnimationActive={false}>
+            <Pie data={data} dataKey="amount" nameKey="name" innerRadius="62%" outerRadius="100%" paddingAngle={data.length > 1 ? 1.5 : 0} stroke="none" animationBegin={150} animationDuration={900}>
               {data.map((d) => <Cell key={d.id} fill={d.fill} />)}
             </Pie>
             <Tooltip content={<Tip />} />

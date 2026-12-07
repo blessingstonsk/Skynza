@@ -129,7 +129,9 @@ function Shell() {
             </div>
           </header>
           <div className="content">
-            <PageView page={page} />
+            <div key={`${page}-${month}`} className="page-anim">
+              <PageView page={page} />
+            </div>
           </div>
         </main>
 

@@ -19,8 +19,39 @@ export function Card({ title, action, children, className, pad = true }: { title
   );
 }
 
-export function Money({ v, sign, className, decimals }: { v: number; sign?: boolean; className?: string; decimals?: boolean }) {
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/** Smoothly counts from the previous value to the new one (ease-out). Exact final value is always shown. */
+export function useCountUp(value: number, ms = 750) {
+  const [shown, setShown] = useState(reducedMotion() ? value : 0);
+  const current = useRef(reducedMotion() ? value : 0); // the number on screen right now
+  useEffect(() => {
+    if (reducedMotion() || current.current === value) { current.current = value; setShown(value); return; }
+    const start = performance.now(), a = current.current, b = value;
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, Math.max(0, (t - start) / ms)); // frame time can be slightly before `start`
+      const v = k >= 1 ? b : a + (b - a) * (1 - Math.pow(1 - k, 3));
+      current.current = v;
+      setShown(v);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    // If interrupted (value changed mid-count), the next run continues from what is on screen.
+    return () => cancelAnimationFrame(raf);
+  }, [value, ms]);
+  return shown;
+}
+
+export function Money({ v, sign, className, decimals, animate }: { v: number; sign?: boolean; className?: string; decimals?: boolean; animate?: boolean }) {
+  if (animate) return <AnimatedMoney v={v} sign={sign} className={className} decimals={decimals} />;
   return <span className={cx('money', className)}>{inr(v, { sign, decimals })}</span>;
+}
+function AnimatedMoney({ v, sign, className, decimals }: { v: number; sign?: boolean; className?: string; decimals?: boolean }) {
+  const shown = useCountUp(v);
+  const done = shown === v;
+  // While counting, show whole rupees; settle on the exact amount (with paise) at the end.
+  return <span className={cx('money', className)} aria-label={inr(v, { sign, decimals })}>{inr(done ? v : Math.round(shown), { sign, decimals: done ? decimals : false })}</span>;
 }
 
 export function Stat({ label, value, sub, tone, icon, onClick }: { label: string; value: ReactNode; sub?: ReactNode; tone?: 'pos' | 'neg' | 'warn' | ''; icon?: ReactNode; onClick?: () => void }) {

@@ -50,15 +50,17 @@ export default function Dashboard() {
       <section className="hero" aria-label={`${monthLabel(month)} summary`}>
         <div className="hero-main">
           <span className="muted">{isCur ? 'Left this month' : `Closing balance · ${monthLabel(month)}`}</span>
-          <Money v={s.closing} className={cx('hero-v', s.closing < 0 && 't-neg')} />
+          <Money v={s.closing} animate className={cx('hero-v', s.closing < 0 && 't-neg')} />
           <span className="muted small">Opening {inr(s.opening)} + income {inr(s.income)} − expenses {inr(s.expense)}</span>
         </div>
         <div className="hero-row">
-          <Stat label="Received" value={<Money v={s.income} />} tone="pos" onClick={() => go('transactions', { filter: { type: 'income' } })} />
-          <Stat label="Spent" value={<Money v={s.expense} />} onClick={() => go('transactions', { filter: { type: 'expense' } })} />
-          <Stat label="Saved" value={<Money v={s.savings} />} tone={s.savings < 0 ? 'neg' : 'pos'} sub={s.income > 0 ? `${pctStr(s.savingsRate)} of income` : undefined} />
+          <Stat label="Received" value={<Money v={s.income} animate />} tone="pos" onClick={() => go('transactions', { filter: { type: 'income' } })} />
+          <Stat label="Spent" value={<Money v={s.expense} animate />} onClick={() => go('transactions', { filter: { type: 'expense' } })} />
+          <Stat label="Saved" value={<Money v={s.savings} animate />} tone={s.savings < 0 ? 'neg' : 'pos'} sub={s.income > 0 ? `${pctStr(s.savingsRate)} of income` : undefined} />
         </div>
       </section>
+
+      <Wallets />
 
       {al.length > 0 && (
         <div className="alert-strip" role="region" aria-label="Alerts">
@@ -75,13 +77,13 @@ export default function Dashboard() {
           <div className="health">
             <div>
               <div className="muted small">Current balance (all accounts)</div>
-              <div className="big"><Money v={bal.liquid} /></div>
+              <div className="big"><Money v={bal.liquid} animate /></div>
               {bal.cardOutstanding > 0 && <div className="small muted">Card dues {inr(bal.cardOutstanding)} · Net {inr(bal.net)}</div>}
             </div>
             {isCur && f.fundsSource !== 'none' && (
               <div>
                 <div className="muted small">Money left this month</div>
-                <div className={cx('big', f.fundsLeft < 0 && 't-neg')}><Money v={f.fundsLeft} /></div>
+                <div className={cx('big', f.fundsLeft < 0 && 't-neg')}><Money v={f.fundsLeft} animate /></div>
                 <Progress value={f.funds > 0 ? (s.expense / f.funds) * 100 : 0} level={budgetLevel(f.funds > 0 ? (s.expense / f.funds) * 100 : 0)} label="Money used" thin />
                 <div className="small muted">{inr(s.expense)} spent of {inr(f.funds)}{f.salary > 0 ? ` (salary ${inr(f.salary)} + ${inr(f.funds - f.salary)} other)` : ''}</div>
               </div>
@@ -89,14 +91,14 @@ export default function Dashboard() {
             {f.dailyAllowance !== null && isCur && (
               <div>
                 <div className="muted small">You can spend per day</div>
-                <div className={cx('big', f.dailyAllowance <= 0 && 't-neg')}><Money v={Math.max(0, f.dailyAllowance)} /></div>
+                <div className={cx('big', f.dailyAllowance <= 0 && 't-neg')}><Money v={Math.max(0, f.dailyAllowance)} animate /></div>
                 <div className="small muted">so it lasts till {prettyDate(monthEnd(month))} · {f.daysLeft} day{f.daysLeft !== 1 ? 's' : ''} left{f.pendingRecurring > 0 ? ` · after ${inr(f.pendingRecurring)} upcoming bills` : ''}</div>
               </div>
             )}
             {f.budgetRemaining !== null && (
               <div>
                 <div className="muted small">Budget remaining</div>
-                <div className={cx('big', f.budgetRemaining < 0 && 't-neg')}><Money v={f.budgetRemaining} /></div>
+                <div className={cx('big', f.budgetRemaining < 0 && 't-neg')}><Money v={f.budgetRemaining} animate /></div>
                 <Progress value={budgetPct} level={budgetLevel(budgetPct)} label="Budget used" thin />
                 <div className="small muted">{pctStr(budgetPct)} of {inr(bs.total)} used{bs.scope ? ' (budgeted categories)' : ''}</div>
               </div>
@@ -160,13 +162,13 @@ export default function Dashboard() {
       ) : (
         <>
           <div className="kpis" aria-label="This month by type">
-            <Stat label="Fixed" value={<Money v={s.fixed} />} icon="📌" />
-            <Stat label="Variable" value={<Money v={s.variable} />} icon="🔀" />
-            <Stat label="Recurring" value={<Money v={s.recurring} />} icon="↻" />
-            <Stat label="Family / Support" value={<Money v={s.family} />} icon="👨‍👩‍👧" onClick={() => go('transactions', { filter: { group: 'family' } })} />
-            <Stat label="Food" value={<Money v={s.food} />} icon="🍽️" onClick={() => go('transactions', { filter: { group: 'food' } })} />
-            <Stat label="Transport" value={<Money v={s.transport} />} icon="🛵" onClick={() => go('transactions', { filter: { group: 'transport' } })} />
-            <Stat label="EMI / Debt" value={<Money v={s.debt} />} icon="🏦" onClick={() => go('debt')} />
+            <Stat label="Fixed" value={<Money v={s.fixed} animate />} icon="📌" />
+            <Stat label="Variable" value={<Money v={s.variable} animate />} icon="🔀" />
+            <Stat label="Recurring" value={<Money v={s.recurring} animate />} icon="↻" />
+            <Stat label="Family / Support" value={<Money v={s.family} animate />} icon="👨‍👩‍👧" onClick={() => go('transactions', { filter: { group: 'family' } })} />
+            <Stat label="Food" value={<Money v={s.food} animate />} icon="🍽️" onClick={() => go('transactions', { filter: { group: 'food' } })} />
+            <Stat label="Transport" value={<Money v={s.transport} animate />} icon="🛵" onClick={() => go('transactions', { filter: { group: 'transport' } })} />
+            <Stat label="EMI / Debt" value={<Money v={s.debt} animate />} icon="🏦" onClick={() => go('debt')} />
             <Stat label="Transactions" value={s.count} icon="🧾" sub={`avg ${inr(Math.round(f.avgDaily))}/day`} />
           </div>
 
@@ -216,5 +218,49 @@ export default function Dashboard() {
         </Card>
       </div>
     </div>
+  );
+}
+
+const ACC_ICON: Record<string, string> = { bank: '🏦', upi: '📲', cash: '💵', credit_card: '💳', debit_card: '💳', wallet: '👛', other: '🗃️' };
+const ACC_KIND: Record<string, string> = { bank: 'Bank · UPI / GPay', upi: 'UPI wallet', cash: 'Cash in hand', credit_card: 'Credit card', debit_card: 'Debit card', wallet: 'Wallet', other: 'Account' };
+
+/** "Your money": every account (Bank/UPI, Cash, cards) with its own live balance. */
+function Wallets() {
+  const db = useDB();
+  const { go, openTxn } = useUI();
+  const bal = useMemo(() => balanceSummary(db), [db]);
+  const list = bal.accounts.filter((x) => !x.account.archived);
+  const bank = list.find((x) => x.account.type !== 'cash' && x.account.type !== 'credit_card');
+  const cash = list.find((x) => x.account.type === 'cash');
+  const withdraw = () => openTxn({ type: 'transfer', description: 'ATM withdrawal', accountId: bank?.account.id, toAccountId: cash?.account.id, paymentMethod: 'Other' });
+  return (
+    <section className="wallets" aria-label="Your money">
+      {list.map(({ account: a, balance }, i) => {
+        const isCard = a.type === 'credit_card';
+        const v = isCard ? Math.max(0, -balance) : balance;
+        const empty = !isCard && v <= 0;
+        return (
+          <div key={a.id} className={cx('wallet', `w-${a.type}`, empty && 'is-empty')} style={{ ['--i' as string]: i, ['--acc' as string]: a.color }}>
+            <button type="button" className="wallet-b" onClick={() => go('accounts')} aria-label={`${a.name}: ${inr(v)}${isCard ? ' due' : ''}`}>
+              <span className="wallet-i" aria-hidden>{ACC_ICON[a.type] ?? '🗃️'}</span>
+              <span className="wallet-n">{a.name}<span className="wallet-k">{ACC_KIND[a.type] ?? 'Account'}</span></span>
+              <Money v={v} animate className={cx('wallet-v', empty && 't-neg')} />
+              {isCard && <span className="wallet-k">due</span>}
+            </button>
+            {empty && a.type === 'cash' && bank && (
+              <button type="button" className="btn sm wallet-act" onClick={withdraw}>＋ Withdraw cash</button>
+            )}
+            {empty && a.type !== 'cash' && <span className="wallet-note">No money here</span>}
+          </div>
+        );
+      })}
+      <div className="wallet total" style={{ ['--i' as string]: list.length }}>
+        <div className="wallet-b static">
+          <span className="wallet-i" aria-hidden>∑</span>
+          <span className="wallet-n">Total available<span className="wallet-k">{bal.cardOutstanding > 0 ? `after card dues ${inr(bal.net)}` : 'Bank + Cash'}</span></span>
+          <Money v={bal.liquid} animate className="wallet-v" />
+        </div>
+      </div>
+    </section>
   );
 }

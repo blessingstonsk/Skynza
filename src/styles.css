@@ -421,3 +421,128 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
 @media (min-width: 861px) { .lock-now { display: none; } }
 .remember { align-items: flex-start; line-height: 1.35; }
 .remember input { margin-top: 3px; }
+
+/* ======================================================================
+   Your money (Bank / UPI, Cash, cards)
+   ====================================================================== */
+.wallets { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.wallet { position: relative; border-radius: var(--r); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
+  overflow: hidden; display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px;
+  animation: fadeUp .5s cubic-bezier(.2,.7,.2,1) backwards; animation-delay: calc(var(--i, 0) * 80ms + 120ms);
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.wallet::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--acc, var(--brand)); }
+.wallet::after { content: ""; position: absolute; right: -30px; top: -30px; width: 110px; height: 110px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--acc, var(--brand)) 22%, transparent), transparent 70%); pointer-events: none; }
+.wallet:hover { transform: translateY(-3px); box-shadow: 0 10px 26px rgba(0,0,0,.12); border-color: color-mix(in srgb, var(--acc, var(--brand)) 50%, var(--border)); }
+.wallet-b { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 2px 12px;
+  align-items: center; padding: 14px 16px 0 18px; width: 100%; }
+.wallet-b.static { cursor: default; }
+.wallet-b:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: var(--r); }
+.wallet-i { grid-row: span 2; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 1.3rem;
+  background: color-mix(in srgb, var(--acc, var(--brand)) 16%, var(--surface)); }
+.wallet-n { font-weight: 650; display: flex; flex-direction: column; line-height: 1.2; }
+.wallet-k { font-size: .74rem; color: var(--muted); font-weight: 500; }
+.wallet-v { grid-column: 2; font-size: 1.35rem; font-weight: 800; letter-spacing: -.01em; }
+.wallet.is-empty { border-style: dashed; }
+.wallet.is-empty .wallet-v { color: var(--muted); }
+.wallet-act { margin: 0 16px 0 18px; align-self: flex-start; border-color: var(--brand); color: var(--brand); }
+.wallet-note { margin: 0 16px 0 18px; font-size: .78rem; color: var(--muted); }
+.wallet.total { background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 12%, var(--surface)), var(--surface)); }
+.wallet.total::before { background: linear-gradient(var(--brand), #EDA100); }
+.wallet.total .wallet-i { background: var(--brand); color: #fff; font-weight: 800; }
+
+/* ======================================================================
+   Motion
+   ====================================================================== */
+@keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes popIn { 0% { opacity: 0; transform: scale(.92) translateY(10px); } 70% { transform: scale(1.01); } 100% { opacity: 1; transform: none; } }
+@keyframes growX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes slideUpIn { from { opacity: 0; transform: translateY(28px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes toastIn { from { opacity: 0; transform: translateY(16px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes gradientShift { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }
+@keyframes floatY { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 16px transparent; } }
+@keyframes glowMove { 0% { transform: translate(-10%, -10%); } 100% { transform: translate(30%, 20%); } }
+@keyframes bounceIn { 0% { transform: scale(.7); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+
+/* Page enters: its sections rise in one after another */
+.page-anim { animation: fadeIn .25s ease both; }
+.page-anim > .stack-l > *, .page-anim > .stack > *, .page-anim > .card, .page-anim .kpis > *, .page-anim .grid-dash > *,
+.page-anim .cards-grid > *, .page-anim .insights li {
+  animation: fadeUp .5s cubic-bezier(.2,.7,.2,1) backwards;
+}
+.page-anim > .stack-l > :nth-child(1), .page-anim > .stack > :nth-child(1), .page-anim .kpis > :nth-child(1), .page-anim .grid-dash > :nth-child(1), .page-anim .cards-grid > :nth-child(1), .page-anim .insights li:nth-child(1) { animation-delay: 0ms; }
+.page-anim > .stack-l > :nth-child(2), .page-anim > .stack > :nth-child(2), .page-anim .kpis > :nth-child(2), .page-anim .grid-dash > :nth-child(2), .page-anim .cards-grid > :nth-child(2), .page-anim .insights li:nth-child(2) { animation-delay: 70ms; }
+.page-anim > .stack-l > :nth-child(3), .page-anim > .stack > :nth-child(3), .page-anim .kpis > :nth-child(3), .page-anim .cards-grid > :nth-child(3), .page-anim .insights li:nth-child(3) { animation-delay: 140ms; }
+.page-anim > .stack-l > :nth-child(4), .page-anim > .stack > :nth-child(4), .page-anim .kpis > :nth-child(4), .page-anim .cards-grid > :nth-child(4), .page-anim .insights li:nth-child(4) { animation-delay: 210ms; }
+.page-anim > .stack-l > :nth-child(5), .page-anim > .stack > :nth-child(5), .page-anim .kpis > :nth-child(5), .page-anim .insights li:nth-child(5) { animation-delay: 280ms; }
+.page-anim > .stack-l > :nth-child(6), .page-anim .kpis > :nth-child(6), .page-anim .insights li:nth-child(6) { animation-delay: 350ms; }
+.page-anim > .stack-l > :nth-child(n+7), .page-anim .kpis > :nth-child(n+7), .page-anim .insights li:nth-child(n+7) { animation-delay: 420ms; }
+.page-anim .wallets { animation: none; }
+
+/* Living headline card: slow gradient drift + soft moving glow */
+.hero { position: relative; overflow: hidden; background-size: 220% 220% !important; animation: gradientShift 14s ease-in-out infinite alternate; }
+.hero { background-image: linear-gradient(120deg, #0f766e, #115e59 35%, #0d9488 65%, #0b4f4a) !important; }
+.hero::before { content: ""; position: absolute; width: 340px; height: 340px; border-radius: 50%; top: -120px; left: -80px; pointer-events: none;
+  background: radial-gradient(circle, rgba(255,255,255,.16), transparent 65%); animation: glowMove 10s ease-in-out infinite alternate; }
+.hero > * { position: relative; z-index: 1; }
+.hero .stat { transition: transform .2s ease, background .2s ease, border-color .2s ease; }
+.hero .stat.clickable:hover { transform: translateY(-3px); background: rgba(255,255,255,.2); }
+
+/* Cards & tiles lift on hover */
+.card { transition: box-shadow .25s ease, transform .25s ease, border-color .25s ease; }
+.card:hover { box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+.stat { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.stat.clickable:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(0,0,0,.1); }
+.acc-list li, .rec-row { transition: background .2s ease; }
+.txrow-b { transition: background .15s ease, transform .15s ease; }
+.txrow-b:active { transform: scale(.99); }
+
+/* Buttons & chips: snappy press */
+.btn, .chip, .icon-btn, .seg button, .link, .legend-row, .more-i, .alert-pill { transition: transform .12s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease, color .2s ease; }
+.btn:active:not(:disabled), .chip:active, .icon-btn:active, .seg button:active, .more-i:active, .alert-pill:active { transform: scale(.96); }
+.btn.primary:hover:not(:disabled) { box-shadow: 0 6px 16px color-mix(in srgb, var(--brand) 35%, transparent); }
+.chip.on { animation: bounceIn .25s ease; }
+.alert-pill:hover { transform: translateY(-2px); }
+
+/* Bars fill from the left, charts draw in */
+.prog-f, .barlist-b span, .split span { transform-origin: left center; animation: growX .9s cubic-bezier(.2,.7,.2,1) both; animation-delay: .15s; }
+.donut-wrap { animation: fadeIn .6s ease both; }
+
+/* Navigation */
+.nav-i { position: relative; transition: background .2s ease, color .2s ease, padding-left .2s ease; }
+.nav-i:hover { padding-left: 16px; }
+.nav-i.on::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--brand); animation: growX .3s ease both; }
+.bottom button { transition: color .2s ease; }
+.bottom button.on span { display: inline-block; animation: bounceIn .35s ease; }
+
+/* Floating add button: pops in, gentle pulse, spins on hover */
+.fab { animation: popIn .5s cubic-bezier(.2,.7,.2,1) .3s backwards, ring 2.8s ease-out 1.2s 3; transition: transform .25s ease, background .2s ease, box-shadow .2s ease; }
+.fab:hover { transform: rotate(90deg) scale(1.06); }
+.fab:active { transform: rotate(90deg) scale(.94); }
+
+/* Dialogs slide up, backdrop fades; toasts slide in */
+.modal[open] { animation: slideUpIn .32s cubic-bezier(.2,.8,.2,1) backwards; }
+.modal[open]::backdrop { animation: fadeIn .25s ease both; }
+.sheet { animation: slideUpIn .3s cubic-bezier(.2,.8,.2,1) both; }
+.sheet-backdrop { animation: fadeIn .2s ease both; }
+.toast { animation: toastIn .35s cubic-bezier(.2,.8,.2,1) backwards; }
+.note { animation: fadeIn .3s ease both; }
+
+/* Login: card pops in, logo floats */
+.lock-card { animation: popIn .55s cubic-bezier(.2,.7,.2,1) backwards; }
+.logo.lg { animation: floatY 3.5s ease-in-out infinite; box-shadow: 0 10px 24px color-mix(in srgb, var(--brand) 40%, transparent); }
+.lock { background-size: 200% 200%; animation: gradientShift 16s ease-in-out infinite alternate; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero, .hero::before, .fab, .logo.lg, .lock { animation: none !important; }
+}
+
+/* Phones: headline tiles in two rows so full amounts fit */
+@media (max-width: 560px) {
+  .hero-row { grid-template-columns: 1fr 1fr; }
+  .hero-row > :last-child { grid-column: span 2; }
+  .hero .stat { padding: 10px 12px; }
+  .hero .stat-v { font-size: 1.1rem; overflow: visible; }
+}
