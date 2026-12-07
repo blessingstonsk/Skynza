@@ -1,6 +1,6 @@
 import { emptyDB } from '../src/lib/defaults';
 import type { DB, Transaction } from '../src/lib/types';
-import { balanceSummary, budgetLevel, budgetStatus, forecast, monthSummary, openingBalanceP } from '../src/lib/calc';
+import { balanceSummary, budgetLevel, budgetStatus, forecast, monthSummary, openingBalanceP, spendCheck } from '../src/lib/calc';
 import { inr, parseAmount, sumR } from '../src/lib/money';
 import { parseQuick, suggestCategory, findDuplicates } from '../src/lib/smart';
 import { fromP } from '../src/lib/money';
@@ -90,6 +90,42 @@ describe('monthly reconciliation', () => {
   });
 });
 
+describe('spending only money an account has', () => {
+  it('blocks a cash expense when Cash has ₹0 and offers the bank instead', () => {
+    const db = sample(); // Cash has ₹1,000 from the ATM transfer; bank has the rest
+    db.transactions = db.transactions.filter((t) => t.type !== 'transfer'); // now Cash = ₹0
+    const c = spendCheck(db, 'acc-cash', 50);
+    expect(c.ok).toBe(false);
+    expect(c.available).toBe(0);
+    expect(c.message).toMatch(/Cash has no money/);
+    expect(c.alternatives.map((a) => a.account.id)).toContain('acc-bank');
+  });
+  it('allows spending up to the balance, and blocks one rupee more', () => {
+    const db = sample();
+    const cash = balanceSummary(db).accounts.find((a) => a.account.id === 'acc-cash')!.balance; // ₹1,000
+    expect(spendCheck(db, 'acc-cash', cash).ok).toBe(true);
+    expect(spendCheck(db, 'acc-cash', cash + 1).ok).toBe(false);
+  });
+  it('blocks when no account has enough money', () => {
+    const db = emptyDB(); // nothing received yet: Cash ₹0, Bank ₹0
+    const c = spendCheck(db, 'acc-bank', 100);
+    expect(c.ok).toBe(false);
+    expect(c.alternatives).toHaveLength(0);
+    expect(c.message).toMatch(/no other account/);
+  });
+  it("editing an existing expense doesn't count it twice", () => {
+    const db = sample();
+    db.transactions.push(tx({ id: 'big', date: '2026-09-05', amount: 1000, accountId: 'acc-cash' })); // spends all cash
+    expect(spendCheck(db, 'acc-cash', 1000, 'big').ok).toBe(true); // re-saving the same expense is fine
+    expect(spendCheck(db, 'acc-cash', 1, undefined).ok).toBe(false); // but a new one is not
+  });
+  it('credit cards are checked against their limit', () => {
+    const db = sample(); // card limit ₹50,000, nothing owed
+    expect(spendCheck(db, 'acc-cc', 50000).ok).toBe(true);
+    expect(spendCheck(db, 'acc-cc', 50001).ok).toBe(false);
+  });
+});
+
 describe('budgets', () => {
   it('levels follow 70/90/100 thresholds', () => {
     expect(budgetLevel(69)).toBe('normal');
@@ -142,15 +178,17 @@ describe('budgets', () => {
     expect(f.expectedExpense).toBeCloseTo(29819.6 + 801.4 * 27, 0);
     expect(f.expectedExpense).toBeLessThan(60000); // was ₹2,31,101.90 before the fix
 
-    // Salary-only view: other money received (₹2,500 + ₹165 + ₹200) and the opening balance are not counted.
-    expect(f.fundsSource).toBe('salary');
-    expect(f.funds).toBe(35000);
-    expect(f.fundsLeft).toBe(5180.4); // 35,000 − 29,819.60
-    expect(f.safeDaily).toBe(185); // 5,180.40 over 28 days (incl. today)
-    expect(f.dailyAllowance).toBe(185);
-    // ₹801.40/day covers 6 more days (5–10 Dec), so the salary runs out on 11 Dec
-    expect(f.runsOutOn).toBe('2026-12-11');
-    expect(f.shortBy).toBeCloseTo(801.4 * 27 - 5180.4, 1);
+    // Money-left view: everything you really have = opening ₹446.68 + all received ₹37,865 − spent ₹29,819.60
+    expect(f.fundsSource).toBe('money');
+    expect(f.salary).toBe(35000);
+    expect(f.funds).toBe(38311.68);
+    expect(f.fundsLeft).toBe(8492.08); // = the bank balance, not salary − spent
+    expect(f.fundsLeft).toBe(s.closing);
+    expect(f.safeDaily).toBe(303); // 8,492.08 over 28 days (incl. today), rounded down
+    expect(f.dailyAllowance).toBe(303);
+    // ₹801.40/day covers 10 more days (5–14 Dec), so the money runs out on 15 Dec
+    expect(f.runsOutOn).toBe('2026-12-15');
+    expect(f.shortBy).toBeCloseTo(801.4 * 27 - 8492.08, 1);
     expect(f.leftAtMonthEnd).toBe(0);
 
     // Same month, gentler everyday spending: the big one-offs + only five small purchases (₹45+20+45+37+20)
@@ -158,7 +196,7 @@ describe('budgets', () => {
     const g = forecast(calm, '2026-12', monthSummary(calm, '2026-12'), '2026-12-04');
     expect(g.everydayDaily).toBe(41.75); // ₹167 over 4 days
     expect(g.runsOutOn).toBe('');
-    expect(g.leftAtMonthEnd).toBe(35000 - 26614 - 167 - 41.75 * 27); // ₹7,091.75 left on 31 Dec
+    expect(g.leftAtMonthEnd).toBeCloseTo(446.68 + 37865 - 26614 - 167 - 41.75 * 27, 2); // ₹10,403.43 left on 31 Dec
   });
   it('forecast for current month is consistent', () => {
     const db = sample();

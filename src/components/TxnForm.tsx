@@ -6,6 +6,7 @@ import { accountOptions, categoryOptions, childCategories, FREQUENCIES, methodFo
 import { parseAmount, inr } from '../lib/money';
 import { findDuplicates, suggestCategory } from '../lib/smart';
 import { validateTxn } from '../data/schema';
+import { balancesById, spendCheck } from '../lib/calc';
 import { nextOccurrence, prettyDate } from '../lib/dates';
 import { uid } from '../lib/defaults';
 
@@ -43,10 +44,13 @@ export function TxnForm({ txn, onClose }: { txn: Transaction | null; onClose: ()
   }, [suggestion, catTouched]);
 
   const dups = useMemo(() => (t && amount > 0 ? findDuplicates(db, { ...t, amount }) : []), [db, t, amount]);
+  // Money leaving an account (expense or transfer-out) must not exceed what that account has.
+  const spend = useMemo(() => (t && amount > 0 && t.type !== 'income' ? spendCheck(db, t.accountId, amount, t.id) : null), [db, t, amount]);
+  const balances = useMemo(() => balancesById(db), [db]);
   if (!t) return null;
 
   const subs = t.categoryId ? childCategories(db, t.categoryId) : [];
-  const accounts = accountOptions(db, t.accountId);
+  const accounts = accountOptions(db, t.accountId, balances);
 
   const setType = (type: TxnType) => {
     const patch: Partial<Transaction> = { type };
@@ -60,6 +64,7 @@ export function TxnForm({ txn, onClose }: { txn: Transaction | null; onClose: ()
     const final: Transaction = { ...t, amount, description: t.description.trim(), frequency: t.recurring ? (t.frequency || 'monthly') : '', subcategoryId: t.type === 'transfer' ? '' : t.subcategoryId, categoryId: t.type === 'transfer' ? '' : t.categoryId, toAccountId: t.type === 'transfer' ? t.toAccountId : '' };
     const err = amountStr && parseAmount(amountStr) === null ? 'Amount should be a number (e.g. 250 or 110+120).' : validateTxn(final, db);
     if (err) { setError(err); return; }
+    if (spend && !spend.ok) return; // the warning with fixes is already shown above the buttons
     if (dups.length && !dupAck) { setDupAck(true); return; }
     const ok = await save('transactions', final);
     if (ok && isNew && final.recurring && addTemplate && !final.recurringId && final.type !== 'transfer') {
@@ -99,7 +104,7 @@ export function TxnForm({ txn, onClose }: { txn: Transaction | null; onClose: ()
         {!isNew && <button type="button" className="btn ghost danger-t" onClick={del}>Delete</button>}
         <span className="spacer" />
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="submit" form="txn-form" className="btn primary" disabled={uploading}>{dupAck ? 'Save anyway' : 'Save'}</button>
+        <button type="submit" form="txn-form" className="btn primary" disabled={uploading || (!!spend && !spend.ok)}>{dupAck ? 'Save anyway' : 'Save'}</button>
       </>}>
       <form id="txn-form" className="form" onSubmit={submit} noValidate>
         <Segmented label="Transaction type" value={t.type} onChange={setType} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }, { value: 'transfer', label: 'Transfer' }]} />
@@ -151,6 +156,21 @@ export function TxnForm({ txn, onClose }: { txn: Transaction | null; onClose: ()
             {t.receiptUrl && <><a href={t.receiptUrl} target="_blank" rel="noreferrer">View receipt</a><button type="button" className="link" onClick={() => set({ receiptUrl: '' })}>Remove</button></>}
           </div>
         </Field>
+        {spend && !spend.ok && (
+          <div className="note bad" role="alert">
+            <b>Not enough money.</b> {spend.message}
+            {spend.alternatives.length > 0 && (
+              <div className="row gap wrap" style={{ marginTop: 8 }}>
+                {spend.alternatives.slice(0, 3).map(({ account: a, available }) => (
+                  <button key={a.id} type="button" className="btn sm" onClick={() => set({ accountId: a.id, paymentMethod: t.type === 'transfer' ? t.paymentMethod : methodForAccount(a) })}>
+                    Use {a.name} ({inr(available === Infinity ? 0 : available)})
+                  </button>
+                ))}
+              </div>
+            )}
+            {db.accounts.find((a) => a.id === t.accountId)?.type === 'cash' && <div className="small" style={{ marginTop: 6 }}>Took cash from an ATM? Record it as a <b>Transfer</b> from Bank to Cash first.</div>}
+          </div>
+        )}
         {dups.length > 0 && (
           <div className="note warn" role="alert">
             <b>Possible duplicate.</b> {dups.slice(0, 2).map((d) => `${d.description || 'Untitled'} ${inr(d.amount)} on ${prettyDate(d.date)}`).join('; ')}. {dupAck ? 'Press “Save anyway” to keep both.' : ''}

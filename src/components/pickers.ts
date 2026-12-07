@@ -29,11 +29,17 @@ export const categoryOptions = (db: DB, type: 'income' | 'expense', keepId?: str
   return [...list, ...(keep ? [keep] : [])].map((c) => ({ value: c.id, label: `${c.icon ? c.icon + ' ' : ''}${c.name}` }));
 };
 
-export const accountOptions = (db: DB, keepId?: string) =>
+/** Account choices; pass balances to show them, e.g. "Cash · ₹0". */
+export const accountOptions = (db: DB, keepId?: string, balances?: Map<string, number>) =>
   db.accounts
     .filter((a) => !a.archived || a.id === keepId)
     .sort((a, b) => a.sort - b.sort)
-    .map((a) => ({ value: a.id, label: a.name }));
+    .map((a) => {
+      const b = balances?.get(a.id);
+      const shown = b === undefined ? '' : a.type === 'credit_card' ? ` · ₹${fmtIN(Math.max(0, -b))} due` : ` · ₹${fmtIN(b)}`;
+      return { value: a.id, label: a.name + shown };
+    });
+const fmtIN = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n);
 
 export const methodForAccount = (a?: Account): PaymentMethod =>
   !a ? 'UPI' : a.type === 'cash' ? 'Cash' : a.type === 'credit_card' ? 'Credit Card' : a.type === 'debit_card' ? 'Debit Card' : 'UPI';

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { DB, Debt, Recurring, Settings, TableName, Transaction } from '../lib/types';
 import { createAdapter, type Adapter } from './adapters';
 import { uid } from '../lib/defaults';
-import { emiSplit } from '../lib/calc';
+import { emiSplit, spendCheck } from '../lib/calc';
 import { nextOccurrence, today, ym } from '../lib/dates';
 import { round2 } from '../lib/money';
 
@@ -155,6 +155,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       accountId: r.accountId || d.accounts[0]?.id, paymentMethod: r.paymentMethod, description: r.name, notes: r.notes,
       recurring: true, frequency: r.frequency, recurringId: r.id, createdAt: now(), updatedAt: now(),
     };
+    if (t.type === 'expense') {
+      const chk = spendCheck(d, t.accountId, t.amount);
+      if (!chk.ok) { toast(`${r.name} not recorded: ${chk.message}`, 'err'); return false; }
+    }
     const nr = { ...r, nextDue: nextOccurrence(r.nextDue, r.frequency) };
     const ok = await run(
       (x) => ({ ...x, transactions: [...x.transactions, t], recurring: x.recurring.map((y) => (y.id === r.id ? nr : y)) }),
@@ -176,6 +180,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...newTxn(), date: opts.date ?? today(), type: 'expense', amount, categoryId: emiCat?.id ?? '', accountId: opts.accountId || debt.accountId || d.accounts[0]?.id,
       paymentMethod: 'Net Banking', description: `${debt.name} EMI`, recurring: true, frequency: 'monthly', recurringId: `debt:${debt.id}`, createdAt: now(), updatedAt: now(),
     };
+    const chk = spendCheck(d, t.accountId, t.amount);
+    if (!chk.ok) { toast(`${debt.name} EMI not recorded: ${chk.message}`, 'err'); return false; }
     const nd: Debt = { ...debt, outstanding: round2(Math.max(0, debt.outstanding - principal)), remainingPayments: Math.max(0, debt.remainingPayments - 1) };
     const ok = await run(
       (x) => ({ ...x, transactions: [...x.transactions, t], debts: x.debts.map((y) => (y.id === debt.id ? nd : y)) }),

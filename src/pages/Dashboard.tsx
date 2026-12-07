@@ -80,10 +80,10 @@ export default function Dashboard() {
             </div>
             {isCur && f.fundsSource !== 'none' && (
               <div>
-                <div className="muted small">{f.fundsSource === 'salary' ? 'Salary left this month' : 'Income left this month'}</div>
+                <div className="muted small">Money left this month</div>
                 <div className={cx('big', f.fundsLeft < 0 && 't-neg')}><Money v={f.fundsLeft} /></div>
-                <Progress value={f.funds > 0 ? (s.expense / f.funds) * 100 : 0} level={budgetLevel(f.funds > 0 ? (s.expense / f.funds) * 100 : 0)} label="Salary used" thin />
-                <div className="small muted">{inr(s.expense)} spent of {inr(f.funds)} {f.fundsSource === 'salary' ? 'salary' : 'income'}</div>
+                <Progress value={f.funds > 0 ? (s.expense / f.funds) * 100 : 0} level={budgetLevel(f.funds > 0 ? (s.expense / f.funds) * 100 : 0)} label="Money used" thin />
+                <div className="small muted">{inr(s.expense)} spent of {inr(f.funds)}{f.salary > 0 ? ` (salary ${inr(f.salary)} + ${inr(f.funds - f.salary)} other)` : ''}</div>
               </div>
             )}
             {f.dailyAllowance !== null && isCur && (
@@ -113,7 +113,7 @@ export default function Dashboard() {
                 <div className="muted small">At your current pace</div>
                 {f.runsOutOn ? (
                   <>
-                    <div className="big t-neg">{f.fundsLeft <= 0 ? 'Salary used up' : `Runs out ~${prettyDate(f.runsOutOn)}`}</div>
+                    <div className="big t-neg">{f.fundsLeft <= 0 ? 'Money used up' : `Runs out ~${prettyDate(f.runsOutOn)}`}</div>
                     <div className="small">
                       Everyday spending ~<b className="money">{inr(Math.round(f.everydayDaily))}/day</b> vs <b className="money">{inr(f.safeDaily)}/day</b> you can afford.
                       {f.everydayDaily > f.safeDaily ? <> Cut about <b className="money">{inr(Math.ceil(f.everydayDaily - f.safeDaily))}/day</b> to last the month.</> : null}
@@ -122,11 +122,11 @@ export default function Dashboard() {
                 ) : (
                   <>
                     <div className="big t-pos">Lasts the month</div>
-                    <div className="small">About <b className="money">{inr(f.leftAtMonthEnd)}</b> of your {f.fundsSource === 'salary' ? 'salary' : 'income'} left on {prettyDate(monthEnd(month))}.</div>
+                    <div className="small">About <b className="money">{inr(f.leftAtMonthEnd)}</b> left on {prettyDate(monthEnd(month))}.</div>
                   </>
                 )}
                 <div className="small muted">
-                  Only {f.fundsSource === 'salary' ? 'your salary' : "this month's income"} is counted. Family, rent, bills and one-off purchases (₹750+) count once; only everyday spending is projected.
+                  Based on the money you really have left. Family, rent, bills and one-off purchases (₹750+) count once; only everyday spending is projected.
                   {f.basedOnDays < 7 && !f.hasHistory ? ` Rough — based on ${f.basedOnDays} day${f.basedOnDays !== 1 ? 's' : ''} of data.` : ''}
                 </div>
               </div>

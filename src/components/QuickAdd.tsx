@@ -6,6 +6,7 @@ import { parseQuick, suggestCategory, findDuplicates } from '../lib/smart';
 import { addDays, today } from '../lib/dates';
 import { inr } from '../lib/money';
 import { methodForAccount } from './pickers';
+import { balancesById, spendCheck } from '../lib/calc';
 
 /**
  * The fastest way to log spending: type "Petrol 500" (or tap ₹100 + a category) and press Enter.
@@ -18,7 +19,12 @@ export function QuickAdd({ open, onClose, onMore }: { open: boolean; onClose: ()
   const [amountOverride, setAmountOverride] = useState<number | null>(null);
   const [pick, setPick] = useState<{ categoryId: string; subcategoryId: string } | null>(null);
   const [day, setDay] = useState<'today' | 'yesterday'>('today');
-  const [accountId, setAccountId] = useState<string>(() => db.accounts.find((a) => a.type === 'cash' && !a.archived)?.id ?? db.accounts[0]?.id ?? '');
+  // Start on the account that actually has money (not always Cash).
+  const [accountId, setAccountId] = useState<string>(() => {
+    const bal = balancesById(db);
+    const usable = db.accounts.filter((a) => !a.archived && a.type !== 'credit_card').sort((a, b) => (bal.get(b.id) ?? 0) - (bal.get(a.id) ?? 0));
+    return usable[0]?.id ?? db.accounts[0]?.id ?? '';
+  });
   const [err, setErr] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -64,6 +70,12 @@ export function QuickAdd({ open, onClose, onMore }: { open: boolean; onClose: ()
     e?.preventDefault();
     if (!(amount > 0)) { setErr('Enter an amount, e.g. “Petrol 500” or tap ₹100.'); return; }
     if (!chosen) { setErr('Pick a category below.'); return; }
+    const chk = spendCheck(db, accountId, amount);
+    if (!chk.ok) {
+      const alt = chk.alternatives[0];
+      setErr(chk.message + (alt ? ` Tap "${alt.account.name}" above to use it.` : ''));
+      return;
+    }
     const t = build();
     const ok = await save('transactions', t);
     if (ok) {
@@ -75,6 +87,11 @@ export function QuickAdd({ open, onClose, onMore }: { open: boolean; onClose: ()
   };
 
   const accounts = db.accounts.filter((a) => !a.archived).slice(0, 4);
+  const bal = balancesById(db);
+  const short = (a: (typeof accounts)[number]) => {
+    const b = bal.get(a.id) ?? 0;
+    return a.type === 'credit_card' ? a.name : `${a.name} · ₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(b)}`;
+  };
   return (
     <Modal open={open} onClose={() => { reset(); onClose(); }} title="Quick add expense">
       <form onSubmit={submit} className="form">
@@ -97,7 +114,7 @@ export function QuickAdd({ open, onClose, onMore }: { open: boolean; onClose: ()
           })}
         </div>
         <div className="row wrap gap between">
-          <Segmented size="sm" label="Account" value={accountId} onChange={setAccountId} options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
+          <Segmented size="sm" label="Account" value={accountId} onChange={setAccountId} options={accounts.map((a) => ({ value: a.id, label: short(a) }))} />
           <Segmented size="sm" label="Day" value={day} onChange={setDay} options={[{ value: 'today', label: 'Today' }, { value: 'yesterday', label: 'Yesterday' }]} />
         </div>
         {err && <div className="note bad" role="alert">{err}</div>}

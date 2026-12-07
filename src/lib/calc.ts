@@ -340,10 +340,11 @@ export interface Forecast {
   dailyAllowance: number | null; // null when no budget/income basis
   budgetRemaining: number | null;
   projectedOverBudget: number; // > 0 when projected to overspend
-  // ---- Salary-based view: only the money you actually earned this month is available to spend.
-  fundsSource: 'salary' | 'income' | 'none'; // salary if received this month, else all income
-  funds: number; // this month's salary (or income if no salary yet)
-  fundsLeft: number; // funds − spent so far (can be < 0 if already overspent)
+  // ---- Money-left view: the money you actually have this month (what you started with + everything received).
+  fundsSource: 'money' | 'none';
+  funds: number; // opening balance + all money received this month
+  salary: number; // salary/stipend received this month (shown for reference)
+  fundsLeft: number; // funds − spent so far = what is really left (month closing balance)
   safeDaily: number; // spend per day so the money lasts the month (after upcoming bills)
   projectedNeed: number; // money still needed this month at the current pace (everyday + bills)
   leftAtMonthEnd: number; // fundsLeft − projectedNeed, when it lasts (≥ 0)
@@ -351,17 +352,16 @@ export interface Forecast {
   shortBy: number; // how much more you'd need at the current pace (0 if it lasts)
 }
 
-/** Salary received in month m (falls back to all income when no salary is recorded yet). */
-function monthFunds(s: PeriodSummary, idx: Index): { source: Forecast['fundsSource']; p: number } {
-  let salP = 0;
+/** Money available in month m: what you started the month with + everything received (salary and other). */
+function monthFunds(s: PeriodSummary, idx: Index): { source: Forecast['fundsSource']; p: number; salaryP: number } {
+  let salaryP = 0;
   for (const t of s.txns) {
     if (t.type !== 'income') continue;
     const c = topCat(idx, t);
-    if (c && (c.id === 'salary' || /salary|stipend/i.test(c.name))) salP += toP(t.amount);
+    if (c && (c.id === 'salary' || /salary|stipend/i.test(c.name))) salaryP += toP(t.amount);
   }
-  if (salP > 0) return { source: 'salary', p: salP };
-  if (s.income > 0) return { source: 'income', p: toP(s.income) };
-  return { source: 'none', p: 0 };
+  const p = toP(s.opening) + toP(s.income);
+  return { source: p > 0 || s.count > 0 ? 'money' : 'none', p, salaryP };
 }
 
 export function forecast(db: DB, m: string, s = monthSummary(db, m), now = todayStr()): Forecast {
@@ -378,7 +378,7 @@ export function forecast(db: DB, m: string, s = monthSummary(db, m), now = today
   if (m !== cur) {
     const past = m < cur;
     return {
-      fundsSource: funds.source, funds: fromP(funds.p), fundsLeft: fromP(fundsLeftP), safeDaily: 0, projectedNeed: 0,
+      fundsSource: funds.source, funds: fromP(funds.p), salary: fromP(funds.salaryP), fundsLeft: fromP(fundsLeftP), safeDaily: 0, projectedNeed: 0,
       leftAtMonthEnd: fromP(Math.max(0, fundsLeftP)), runsOutOn: '', shortBy: fromP(Math.max(0, -fundsLeftP)),
       isCurrent: false, daysElapsed: past ? dim : 0, daysLeft: past ? 0 : dim,
       avgDaily: past ? s.expense / dim : 0, expectedExpense: s.expense, expectedIncome: s.income, expectedClosing: s.closing,
@@ -462,6 +462,7 @@ export function forecast(db: DB, m: string, s = monthSummary(db, m), now = today
   return {
     fundsSource: funds.source,
     funds: fromP(funds.p),
+    salary: fromP(funds.salaryP),
     fundsLeft: fromP(fundsLeftP),
     safeDaily: fromP(Math.floor(safeDailyP / 100) * 100),
     projectedNeed: fromP(needP),
@@ -527,4 +528,48 @@ export function cardStats(a: Account, balance: number) {
   const util = a.creditLimit > 0 ? (outstanding / a.creditLimit) * 100 : 0;
   const minDue = Math.ceil((outstanding * (a.minPaymentPct || 5)) / 100);
   return { outstanding, available, util, minDue, fullDue: outstanding };
+}
+
+// ---------------------------------------------------------------- can this account pay?
+
+export interface SpendCheck {
+  ok: boolean;
+  available: number; // what the account can still pay (balance, or card limit left)
+  message: string;
+  alternatives: { account: Account; available: number }[]; // other accounts that can pay it
+}
+
+/**
+ * Blocks spending money an account doesn't have (e.g. ₹0 cash). Credit cards may go negative
+ * up to their limit (no limit set = not checked). `excludeTxnId` is the transaction being edited.
+ */
+export function spendCheck(db: DB, accountId: string, amount: number, excludeTxnId?: string): SpendCheck {
+  const others = excludeTxnId ? { ...db, transactions: db.transactions.filter((t) => t.id !== excludeTxnId) } : db;
+  const bal = accountBalancesP(others);
+  const canPay = (a: Account): number => {
+    const p = bal.get(a.id) ?? 0;
+    if (a.type === 'credit_card') return a.creditLimit > 0 ? fromP(toP(a.creditLimit) + p) : Infinity;
+    return fromP(p);
+  };
+  const acc = db.accounts.find((a) => a.id === accountId);
+  if (!acc || !(amount > 0)) return { ok: true, available: 0, message: '', alternatives: [] };
+  const available = canPay(acc);
+  const alternatives = db.accounts
+    .filter((a) => a.id !== acc.id && !a.archived && canPay(a) >= amount)
+    .map((a) => ({ account: a, available: canPay(a) }))
+    .sort((x, y) => y.available - x.available);
+  if (toP(amount) <= toP(available)) return { ok: true, available, message: '', alternatives };
+  const fmt = (n: number) => `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Math.max(0, n))}`;
+  const have = available <= 0 ? `${acc.name} has no money (${fmt(available)})` : `${acc.name} has only ${fmt(available)}`;
+  const message = alternatives.length
+    ? `${have} — you can't spend ${fmt(amount)} from it. Pick an account that has the money.`
+    : `${have}, and no other account has ${fmt(amount)} either. Record the money you received (income) or a transfer first.`;
+  return { ok: false, available, message, alternatives };
+}
+
+/** Current balance per account id (rupees), for showing next to account names. */
+export function balancesById(db: DB): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const [k, p] of accountBalancesP(db)) m.set(k, fromP(p));
+  return m;
 }
