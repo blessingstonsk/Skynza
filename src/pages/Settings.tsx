@@ -10,7 +10,7 @@ import { SERIES, uid } from '../lib/defaults';
 import { checkPassword, createLock, forgetDevice, passwordProblem, rememberedCount, touchSession } from '../lib/lock';
 import { useLock } from '../components/LockGate';
 
-type Tab = 'general' | 'security' | 'categories' | 'import' | 'backup' | 'alerts' | 'privacy';
+type Tab = 'general' | 'skynza' | 'security' | 'categories' | 'import' | 'backup' | 'alerts' | 'privacy';
 const GROUPS: { value: CategoryGroup; label: string }[] = [
   { value: 'family', label: 'Family / support' }, { value: 'food', label: 'Food' }, { value: 'transport', label: 'Transport' }, { value: 'housing', label: 'Housing' },
   { value: 'bills', label: 'Bills & utilities' }, { value: 'debt', label: 'EMI / debt' }, { value: 'shopping', label: 'Shopping' }, { value: 'health', label: 'Health' },
@@ -24,7 +24,7 @@ export default function SettingsPage() {
   return (
     <div className="stack-l">
       <div className="tabs" role="tablist">
-        {([['general', 'General'], ['security', 'Login & security'], ['categories', 'Categories'], ['import', 'Import'], ['backup', 'Export & backup'], ['alerts', 'Alerts'], ['privacy', 'Data & privacy']] as [Tab, string][]).map(([v, l]) => (
+        {([['general', 'General'], ['skynza', 'Skynza AI'], ['security', 'Login & security'], ['categories', 'Categories'], ['import', 'Import'], ['backup', 'Export & backup'], ['alerts', 'Alerts'], ['privacy', 'Data & privacy']] as [Tab, string][]).map(([v, l]) => (
           <button key={v} role="tab" aria-selected={tab === v} className={cx(tab === v && 'on')} onClick={() => setTab(v)}>{l}</button>
         ))}
       </div>
@@ -35,6 +35,7 @@ export default function SettingsPage() {
       {tab === 'alerts' && <Alerts />}
       {tab === 'privacy' && <Privacy />}
       {tab === 'security' && <Security />}
+      {tab === 'skynza' && <SkynzaAI />}
     </div>
   );
 }
@@ -314,6 +315,40 @@ function Security() {
           </div>
         </form>
         <p className="muted small">Only a salted, scrambled fingerprint (PBKDF2-SHA256) is saved in your sheet's Settings tab — never the password. Forgot it? Delete the value next to <b>lockHash</b> in that tab and reload.</p>
+      </Card>
+    </div>
+  );
+}
+
+function SkynzaAI() {
+  const { adapter, toast } = useStore();
+  const [status, setStatus] = useState<boolean | null>(null);
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const sheets = adapter.kind === 'sheets';
+  useEffect(() => { if (sheets) adapter.aiStatus().then(setStatus, () => setStatus(false)); else setStatus(false); }, [adapter, sheets]);
+  const saveKey = async (v: string) => {
+    setBusy(true);
+    try { const on = await adapter.aiSetKey(v); setStatus(on); setKey(''); toast(on ? 'AI mode is ready — turn on ✨ AI in the Skynza chat' : 'API key removed — Skynza is on-device only', 'info'); }
+    catch (e) { toast((e as Error).message, 'err'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="stack">
+      <Card title="Skynza, your money buddy">
+        <p className="small">Tap the little robot at the bottom-right (or <b>Ask Skynza</b> in the menu). Skynza answers questions about your balances, spending, budgets, bills and goals, and adds expenses when you type them like <b>"spent 120 on lunch from cash"</b>. It also talks first — a greeting, a heads-up about bills, or a check-in in the evening.</p>
+        <p className="small">Everything above runs <b>on this device</b> — nothing is sent anywhere.</p>
+      </Card>
+      <Card title={status ? 'AI mode: ready ✨' : 'AI mode (optional)'}>
+        <p className="small">AI mode lets Skynza use <b>Claude</b> (Anthropic's AI) for questions it can't answer on its own — open questions like "how do I plan for a bike next year?". When it does, a short money summary (balances, this month's totals by category, bills, goals and your last 25 transactions) and the chat are sent to Anthropic's API. Account numbers and notes are never sent. You turn it on or off any time with the <b>✨ AI</b> button in the chat.</p>
+        <p className="small">You need your own Anthropic API key (from <b>console.anthropic.com</b> → API keys; usage is billed to your Anthropic account). The key is stored only in your Apps Script's private Script Properties — not in your Sheet and never sent back to the browser.</p>
+        {!sheets ? <p className="muted small">AI mode works in the Google Sheet version of Skynza.</p> : (
+          <form className="row gap wrap" onSubmit={(e) => { e.preventDefault(); void saveKey(key); }}>
+            <Field label={status ? 'Replace API key' : 'Anthropic API key'}><input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" autoComplete="off" /></Field>
+            <button className="btn primary" type="submit" disabled={busy || !key.trim()}>Save key</button>
+            {status && <button className="btn ghost danger-t" type="button" disabled={busy} onClick={() => saveKey('')}>Remove key</button>}
+          </form>
+        )}
       </Card>
     </div>
   );

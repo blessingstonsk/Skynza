@@ -291,3 +291,76 @@ function dailyReminder() {
     body: 'Upcoming in the next 3 days:\n\n• ' + lines.join('\n• ') + '\n\nOpen your tracker: ' + ScriptApp.getService().getUrl(),
   });
 }
+
+// ----------------------------------------------------------------- Skynza AI mode (optional, Claude)
+//
+// Off until you save your own Anthropic API key in Settings → Skynza AI. The key is kept in this
+// script's private Script Properties (never in the Sheet, never sent to the browser). Only a short
+// money summary and the chat go to Anthropic's API, and only when AI mode is on.
+
+var AI_KEY_PROP = 'ANTHROPIC_API_KEY';
+var AI_MODEL = 'claude-opus-5-5';
+
+function api_aiStatus() {
+  guard_();
+  return !!PropertiesService.getScriptProperties().getProperty(AI_KEY_PROP);
+}
+
+function api_aiSetKey(key) {
+  guard_();
+  key = String(key || '').trim();
+  if (!key) { PropertiesService.getScriptProperties().deleteProperty(AI_KEY_PROP); return false; }
+  if (!/^sk-ant-[A-Za-z0-9_\-]{20,}$/.test(key)) throw new Error('That does not look like an Anthropic API key (it starts with sk-ant-).');
+  PropertiesService.getScriptProperties().setProperty(AI_KEY_PROP, key);
+  return true;
+}
+
+/** json = { messages: [{role:'user'|'assistant', content:string}], context: string } → reply text */
+function api_aiChat(json) {
+  guard_();
+  var key = PropertiesService.getScriptProperties().getProperty(AI_KEY_PROP);
+  if (!key) throw new Error('AI mode is off. Add your Anthropic API key in Settings → Skynza AI.');
+  var req = JSON.parse(json);
+  var msgs = (req.messages || []).slice(-16).filter(function (m) {
+    return (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim();
+  }).map(function (m) { return { role: m.role, content: m.content.slice(0, 4000) }; });
+  while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+  if (!msgs.length) throw new Error('Nothing to send.');
+
+  var system =
+    'You are Skynza, a warm, upbeat personal money assistant inside the user\'s own expense-tracking app (also called Skynza). ' +
+    'You talk like a friendly, sharp buddy: short replies (usually 2-5 sentences or a short list), simple words, a light emoji now and then. ' +
+    'Use Indian rupees with Indian digit grouping (₹1,25,000). Base every number on the data below; never invent transactions or balances. ' +
+    'If the data does not answer the question, say so plainly. You cannot change data yourself: if the user wants to add a transaction, ' +
+    'tell them to type it like "spent 120 on lunch from cash" and the app will add it. Give practical, general budgeting help, ' +
+    'but do not recommend specific stocks, funds or other investment products. Use **bold** for key numbers. End with a short question back to the user when it helps keep the chat going.\n\n' +
+    'The user\'s money right now:\n' + String(req.context || '').slice(0, 12000);
+
+  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post',
+    contentType: 'application/json',
+    muteHttpExceptions: true,
+    headers: {
+      'x-api-key': key,
+      'anthropic-version': '2026-10-21',
+      'anthropic-beta': 'server-side-fallback-2026-07-01',
+    },
+    payload: JSON.stringify({
+      model: AI_MODEL,
+      max_tokens: 8000,
+      output_config: { effort: 'low' },
+      fallbacks: 'default',
+      system: system,
+      messages: msgs,
+    }),
+  });
+  var code = res.getResponseCode();
+  var body = {};
+  try { body = JSON.parse(res.getContentText()); } catch (e) { /* non-JSON error page */ }
+  if (code === 401) throw new Error('Your Anthropic API key was rejected. Check it in Settings → Skynza AI.');
+  if (code === 429) throw new Error('AI is busy (rate limit). Try again in a minute.');
+  if (code >= 400) throw new Error('AI error ' + code + ': ' + ((body.error && body.error.message) || 'request failed'));
+  if (body.stop_reason === 'refusal') return 'Sorry, I can\'t help with that one. Ask me anything about your money! 🙂';
+  var text = (body.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('\n').trim();
+  return text || 'Hmm, I could not think of an answer. Try asking another way?';
+}

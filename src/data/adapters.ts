@@ -15,6 +15,10 @@ export interface Adapter {
   uploadReceipt(name: string, mime: string, base64: string): Promise<string>;
   setEmailReminders(enabled: boolean): Promise<void>;
   sheetUrl(): Promise<string>;
+  /** Skynza AI mode (Claude through Apps Script). */
+  aiStatus(): Promise<boolean>;
+  aiSetKey(key: string): Promise<boolean>;
+  aiChat(messages: { role: 'user' | 'assistant'; content: string }[], context: string): Promise<string>;
 }
 
 // ------------------------------------------------------------------ Google Apps Script
@@ -56,6 +60,9 @@ export class SheetsAdapter implements Adapter {
   uploadReceipt(name: string, mime: string, base64: string) { return gas<string>('api_uploadReceipt', name, mime, base64); }
   setEmailReminders(enabled: boolean) { return gas<void>('api_setEmailReminders', enabled); }
   sheetUrl() { return gas<string>('api_sheetUrl'); }
+  aiStatus() { return gas<boolean>('api_aiStatus'); }
+  aiSetKey(key: string) { return gas<boolean>('api_aiSetKey', key); }
+  aiChat(messages: { role: 'user' | 'assistant'; content: string }[], context: string) { return gas<string>('api_aiChat', JSON.stringify({ messages, context })); }
 }
 
 // ------------------------------------------------------------------ Local (dev / offline demo)
@@ -104,6 +111,9 @@ export class LocalAdapter implements Adapter {
   }
   async setEmailReminders() { /* only available with Google Sheets */ }
   async sheetUrl() { return ''; }
+  async aiStatus() { return false; }
+  async aiSetKey(): Promise<boolean> { throw new Error('AI mode works in the Google Sheet version of Skynza.'); }
+  async aiChat(): Promise<string> { throw new Error('AI mode works in the Google Sheet version of Skynza.'); }
 }
 
 export const createAdapter = (): Adapter => (hasAppsScript() ? new SheetsAdapter() : new LocalAdapter());

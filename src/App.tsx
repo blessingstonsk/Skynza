@@ -8,6 +8,8 @@ import { TxnForm } from './components/TxnForm';
 import { QuickAdd } from './components/QuickAdd';
 import { Modal, Spinner, cx } from './components/ui';
 import { LockGate, useLock } from './components/LockGate';
+import { SkynzaChat, SkynzaAvatar } from './components/Skynza';
+import { useTilt3D } from './components/tilt';
 import Dashboard from './pages/Dashboard';
 import Transactions from './pages/Transactions';
 import BudgetPage from './pages/Budget';
@@ -70,6 +72,8 @@ function Shell() {
   const [more, setMore] = useState(false);
   const [bell, setBell] = useState(false);
   const [navFilter, setNavFilter] = useState<Record<string, string> | null>(null);
+  const [sky, setSky] = useState(false);
+  useTilt3D();
 
   useEffect(() => {
     const on = () => { setPage(readHash()); window.scrollTo(0, 0); };
@@ -101,7 +105,7 @@ function Shell() {
     <UICtx.Provider value={ui}>
       <div className="app">
         <aside className="side" aria-label="Main navigation">
-          <div className="brand"><span className="logo" aria-hidden>₹</span><span><span className="brand-n">Skynza</span><span className="brand-t">Track every rupee. Grow every month.</span></span></div>
+          <div className="brand"><span className="logo coin" aria-hidden><span className="coin-f">₹</span><span className="coin-b">S</span></span><span><span className="brand-n">Skynza</span><span className="brand-t">Track every rupee. Grow every month.</span></span></div>
           <nav>
             {NAV.map((n) => (
               <a key={n.id} href={`#${n.id}`} className={cx('nav-i', page === n.id && 'on')} aria-current={page === n.id ? 'page' : undefined} onClick={(e) => { e.preventDefault(); ui.go(n.id); }}>
@@ -109,6 +113,7 @@ function Shell() {
               </a>
             ))}
           </nav>
+          <button type="button" className="sky-nav" onClick={() => setSky(true)}><SkynzaAvatar size={30} /><span><b>Ask Skynza</b><span className="muted small block">Your money buddy</span></span></button>
           <div className="side-f muted small">
             {lockOn && <button type="button" className="btn sm ghost logout" onClick={lock}>⎋ Log out</button>}
             <span>{adapter.kind === 'sheets' ? '🔒 Saved to your Google Sheet' : '⚠️ Local mode — data stays in this browser'}</span>
@@ -147,6 +152,7 @@ function Shell() {
 
         <Modal open={more} onClose={() => setMore(false)} title="More">
           <div className="more-grid">
+            <button type="button" className="more-i" onClick={() => { setMore(false); setSky(true); }}><span aria-hidden>💬</span>Ask Skynza</button>
             {NAV.filter((n) => !MOBILE_MAIN.includes(n.id)).map((n) => (
               <button key={n.id} type="button" className={cx('more-i', page === n.id && 'on')} onClick={() => ui.go(n.id)}><span aria-hidden>{n.icon}</span>{n.label}</button>
             ))}
@@ -168,6 +174,8 @@ function Shell() {
           )}
           <p className="muted small">Choose which alerts appear in Settings → Alerts.</p>
         </Modal>
+
+        <SkynzaChat open={sky} onOpen={() => setSky(true)} onClose={() => setSky(false)} />
 
         <QuickAdd open={quick} onClose={() => setQuick(false)} onMore={(t) => { setQuick(false); setEditing(t); }} />
         {editing && <TxnForm txn={editing} onClose={() => setEditing(null)} />}
