@@ -650,13 +650,13 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
    ===================================================================== */
 .sky-launch-wrap { position: fixed; right: 22px; bottom: 96px; z-index: 19; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
 .sky-launch-wrap > * { pointer-events: auto; }
-.sky-launch { all: unset; box-sizing: border-box; cursor: pointer; width: 66px; height: 66px; display: grid; place-items: center; border-radius: 50%; position: relative;
+.sky-launch { all: unset; box-sizing: border-box; pointer-events: auto; cursor: pointer; width: 66px; height: 66px; display: grid; place-items: center; border-radius: 50%; position: relative;
   background: radial-gradient(circle at 50% 35%, var(--surface), var(--surface-2)); border: 1px solid var(--border); box-shadow: 0 10px 26px rgba(0,0,0,.16);
   animation: popIn .6s cubic-bezier(.2,.7,.2,1) .6s backwards; transition: transform .25s cubic-bezier(.2,.7,.2,1.4), box-shadow .25s; }
 .sky-launch:hover { transform: translateY(-3px) scale(1.07); box-shadow: 0 14px 34px rgba(15,118,110,.3); }
 .sky-launch:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 .sky-launch.has-news::after { content: ""; position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%; background: #f97316; border: 2px solid var(--surface); animation: ring 1.8s ease-out infinite; }
-.sky-bubble { all: unset; box-sizing: border-box; cursor: pointer; position: relative; max-width: 240px; padding: 10px 30px 10px 13px; font-size: .86rem; line-height: 1.35;
+.sky-bubble { all: unset; box-sizing: border-box; pointer-events: auto; cursor: pointer; position: relative; max-width: 240px; padding: 10px 30px 10px 13px; font-size: .86rem; line-height: 1.35;
   background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 16px 16px 4px 16px; box-shadow: 0 12px 30px rgba(0,0,0,.14);
   transform-origin: 100% 100%; animation: bubble3d .6s cubic-bezier(.2,.8,.2,1.25) backwards; }
 .sky-bubble:hover { border-color: var(--brand); }
