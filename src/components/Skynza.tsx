@@ -99,7 +99,32 @@ type SR = { lang: string; interimResults: boolean; start(): void; stop(): void; 
 const SpeechRec = (): (new () => SR) | null => (window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR }).SpeechRecognition
   ?? (window as unknown as { webkitSpeechRecognition?: new () => SR }).webkitSpeechRecognition ?? null;
 
-export function SkynzaChat({ open, onOpen, onClose }: { open: boolean; onOpen: () => void; onClose: () => void }) {
+export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; onOpen: () => void; onClose: () => void }) {
+  // closed → intro (the buddy's opening animation) → open (chat window)
+  const [phase, setPhase] = useState<'closed' | 'intro' | 'open'>('closed');
+  const [fly, setFly] = useState<React.CSSProperties>({});
+  const launchRef = useRef<HTMLButtonElement>(null);
+  const open = phase === 'open';
+  useEffect(() => {
+    if (!wanted) { setPhase('closed'); return; }
+    if (phase !== 'closed') return;
+    if (reduced()) { setPhase('open'); return; }
+    // Fly from the launcher to the centre, then on to where the chat header's avatar sits.
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const r = launchRef.current?.getBoundingClientRect();
+    const from = r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: vw - 60, y: vh - 130 };
+    const phone = vw <= 860;
+    const pw = Math.min(410, vw - 32), ph = Math.min(660, vh - 48);
+    const to = phone ? { x: 40, y: 38 } : { x: vw - 24 - pw + 40, y: vh - 24 - ph + 38 };
+    setFly({ '--fx': `${from.x - vw / 2}px`, '--fy': `${from.y - vh / 2}px`, '--tx': `${to.x - vw / 2}px`, '--ty': `${to.y - vh / 2}px` } as React.CSSProperties);
+    setPhase('intro');
+  }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (phase !== 'intro') return;
+    const t = setTimeout(() => setPhase('open'), 2100);
+    return () => clearTimeout(t);
+  }, [phase]);
+
   const db = useDB();
   const { adapter, save, newTxn, toast } = useStore();
   const ui = useUI();
@@ -271,15 +296,24 @@ export function SkynzaChat({ open, onOpen, onClose }: { open: boolean; onOpen: (
 
   return (
     <>
+      {phase === 'intro' && (
+        <div className="sky-intro" style={fly} onClick={() => setPhase('open')} role="presentation">
+          <div className="sky-intro-burst" aria-hidden><i /><i /><i /></div>
+          <div className="sky-intro-sparks" aria-hidden>{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ '--a': `${i * 30}deg` } as React.CSSProperties} />)}</div>
+          <div className="sky-intro-av"><SkynzaAvatar mood="wave" talking size={120} /></div>
+          <div className="sky-intro-hi">Hi{name ? `, ${name}` : ''}! I'm <b>Skynza</b> 👋</div>
+        </div>
+      )}
+
       {!open && (
-        <div className="sky-launch-wrap">
+        <div className={cx('sky-launch-wrap', phase === 'intro' && 'away')}>
           {bubble && (
             <button type="button" className="sky-bubble" onClick={onOpen}>
               {bubble}
               <span className="sky-bubble-x" role="button" aria-label="Dismiss" onClick={(e) => { e.stopPropagation(); setBubble(null); }}>✕</span>
             </button>
           )}
-          <button type="button" className={cx('sky-launch', bubble && 'has-news')} onClick={onOpen} aria-label="Chat with Skynza">
+          <button ref={launchRef} type="button" className={cx('sky-launch', bubble && 'has-news')} onClick={onOpen} aria-label="Chat with Skynza">
             <SkynzaAvatar mood={bubble ? 'wave' : 'happy'} size={54} />
           </button>
         </div>
@@ -288,7 +322,7 @@ export function SkynzaChat({ open, onOpen, onClose }: { open: boolean; onOpen: (
       {open && (
         <section className="sky-panel" role="dialog" aria-label="Chat with Skynza" aria-modal="false">
           <header className="sky-h">
-            <SkynzaAvatar mood={mood} talking={talking || typing} size={52} />
+            <SkynzaAvatar mood={mood} talking={talking || typing} size={52} className="sky-h-av" />
             <div className="sky-h-t">
               <b>Skynza</b>
               <span className="muted small">{typing ? 'typing…' : aiOn && aiAvail ? '✨ AI mode · your money buddy' : '● online · your money buddy'}</span>

@@ -730,3 +730,41 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
   .app::before, .app::after, .logo.coin, .brand-n, .sky-float, .sky-ring, .sky-eye, .sky-ant i, .sky-shadow { animation: none !important; }
   .stat.tilting, .wallet.tilting, .hero.tilting { transform: none !important; }
 }
+
+/* =====================================================================
+   Skynza — opening animation (plays after tapping the buddy, before the chat opens)
+   ===================================================================== */
+.sky-launch-wrap.away { visibility: hidden; }
+.sky-intro { position: fixed; inset: 0; z-index: 40; cursor: pointer; perspective: 1000px; }
+.sky-intro::before { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--brand) 22%, transparent), rgba(5, 12, 11, .55) 70%);
+  backdrop-filter: blur(3px); animation: introVeil 2.1s ease both; }
+@keyframes introVeil { 0% { opacity: 0; } 12%, 78% { opacity: 1; } 100% { opacity: 0; } }
+.sky-intro-av { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; animation: introFly 2.1s cubic-bezier(.45,.05,.25,1) both; }
+.sky-intro-av .sky-av { margin: -60px 0 0 -60px; }
+@keyframes introFly {
+  0%   { transform: translate3d(var(--fx), var(--fy), 0) scale(.45) rotateY(0); }
+  32%  { transform: translate3d(0, -20px, 120px) scale(1.25) rotateY(360deg) rotateX(10deg); }
+  42%  { transform: translate3d(0, 6px, 80px) scale(1.08, .94) rotateY(360deg); }
+  50%  { transform: translate3d(0, -8px, 90px) scale(1.12) rotateY(360deg); }
+  76%  { transform: translate3d(0, -8px, 90px) scale(1.12) rotateY(360deg) rotateZ(-4deg); }
+  100% { transform: translate3d(var(--tx), var(--ty), 0) scale(.43) rotateY(720deg); }
+}
+.sky-intro-burst { position: absolute; left: 50%; top: 50%; }
+.sky-intro-burst i { position: absolute; left: -90px; top: -100px; width: 180px; height: 180px; border-radius: 50%;
+  border: 3px solid color-mix(in srgb, #2dd4bf 80%, transparent); opacity: 0; transform: scale(.3);
+  box-shadow: 0 0 24px rgba(45, 212, 191, .5), inset 0 0 18px rgba(45, 212, 191, .35); animation: introRing 1.3s cubic-bezier(.2,.7,.2,1) .62s forwards; }
+.sky-intro-burst i:nth-child(2) { border-color: color-mix(in srgb, #f5b301 80%, transparent); animation-delay: .76s; }
+.sky-intro-burst i:nth-child(3) { animation-delay: .9s; }
+@keyframes introRing { 0% { opacity: .95; transform: scale(.3) rotateX(65deg); } 100% { opacity: 0; transform: scale(2.6) rotateX(65deg); } }
+.sky-intro-sparks { position: absolute; left: 50%; top: 50%; }
+.sky-intro-sparks i { position: absolute; left: -4px; top: -14px; width: 8px; height: 8px; border-radius: 50%; background: #fde68a; box-shadow: 0 0 10px #fbbf24;
+  opacity: 0; animation: introSpark .9s ease-out .66s forwards; }
+@keyframes introSpark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-150px) scale(.3); } }
+.sky-intro-hi { position: absolute; left: 50%; top: calc(50% + 92px); transform: translateX(-50%); white-space: nowrap; color: #fff; font-size: 1.15rem;
+  text-shadow: 0 2px 12px rgba(0,0,0,.4); padding: 8px 18px; border-radius: 999px; background: rgba(15, 118, 110, .55); border: 1px solid rgba(255,255,255,.25);
+  opacity: 0; animation: introHi 2.1s ease both; }
+@keyframes introHi { 0%, 36% { opacity: 0; transform: translateX(-50%) translateY(14px) scale(.9) rotateX(60deg); }
+  48%, 76% { opacity: 1; transform: translateX(-50%); } 88%, 100% { opacity: 0; transform: translateX(-50%) translateY(-10px) scale(.95); } }
+/* the chat header avatar "catches" the flying buddy */
+.sky-panel .sky-h-av { animation: bounceIn .5s cubic-bezier(.2,.7,.2,1.4) .1s backwards; }
