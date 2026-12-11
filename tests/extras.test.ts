@@ -115,3 +115,21 @@ describe('Budget planner', () => {
     expect(reply(d, 'can you make a budget for me').plan).toBeTruthy();
   });
 });
+
+describe('Lend & Borrow money movements', () => {
+  it('pays back from the chosen account and moves the balance', async () => {
+    const { iouTransaction, iouMoneyOut, LOAN_CATS } = await import('../src/lib/extras');
+    const { balanceSummary } = await import('../src/lib/calc');
+    const owe = iou({ person: 'Anu', direction: 'borrowed', amount: 400 });
+    expect(iouMoneyOut(owe, 'repay')).toBe(true);
+    expect(iouMoneyOut(owe, 'start')).toBe(false);
+    const t = iouTransaction(owe, 'repay', 400, 'acc-cash', 'Cash', '2026-12-11');
+    expect(t).toMatchObject({ type: 'expense', amount: 400, accountId: 'acc-cash', paymentMethod: 'Cash', categoryId: 'loans', description: 'Paid back Anu' });
+    const back = iouTransaction(iou({ person: 'Ravi', amount: 1000 }), 'repay', 1000, 'acc-bank', 'UPI');
+    expect(back).toMatchObject({ type: 'income', categoryId: 'loansin', description: 'Ravi paid me back' });
+    const d = db([tx({ type: 'income', amount: 5000, categoryId: 'salary' }), tx({ ...t, id: 'p1' }), tx({ ...back, id: 'p2' })]);
+    d.categories.push(LOAN_CATS.out, LOAN_CATS.in);
+    const bal = balanceSummary(d);
+    expect(bal.liquid).toBe(5000 - 400 + 1000);
+  });
+});

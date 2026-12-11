@@ -834,3 +834,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
 .sky-plan li:nth-child(2) { animation-delay: .05s; } .sky-plan li:nth-child(3) { animation-delay: .1s; } .sky-plan li:nth-child(4) { animation-delay: .15s; }
 .sky-plan li:nth-child(n+5) { animation-delay: .2s; }
 .sky-draft-amt.sm { font-size: 1.05rem; }
+
+/* Lend & Borrow: pay with UPI / Cash picker */
+.pay-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.pay-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; text-align: left; transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.pay-opt:hover:not(:disabled) { transform: translateY(-2px) perspective(300px) rotateX(6deg); }
+.pay-opt.on { border-color: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 40%, transparent); background: color-mix(in srgb, var(--brand) 10%, var(--surface)); }
+.pay-opt:disabled { opacity: .45; cursor: not-allowed; }
+.pay-ic { font-size: 1.2rem; }

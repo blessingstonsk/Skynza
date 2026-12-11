@@ -2,7 +2,7 @@
  * Newer features: Lend & Borrow, the spending calendar, no-spend streaks and the subscription finder.
  * Like calc.ts, sums are done in integer paise and returned in rupees.
  */
-import type { DB, IOU, Transaction } from './types';
+import type { Category, DB, IOU, Transaction, Transaction as Txn } from './types';
 import { fromP, toP } from './money';
 import { addDays, daysBetween, daysInMonth, monthEnd, monthStart, nextOccurrence, today as todayStr, ym } from './dates';
 import { indexDB, topCat } from './calc';
@@ -276,3 +276,28 @@ function addDaysYm(m: string, n: number) {
   const d = new Date(y, mo - 1 + n, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
+
+// ---------------------------------------------------------------- Lend & Borrow ↔ account balances
+
+
+/** Categories used when lend/borrow money moves through an account (created on first use). */
+export const LOAN_CATS: Record<'out' | 'in', Category> = {
+  out: { id: 'loans', name: 'Lent / Paid back to others', type: 'expense', parentId: '', nature: 'fixed', group: 'debt', icon: '🤝', color: '#6250d6', archived: false, sort: 900 },
+  in: { id: 'loansin', name: 'Borrowed / Got paid back', type: 'income', parentId: '', nature: 'variable', group: 'other', icon: '🤝', color: '#6250d6', archived: false, sort: 901 },
+};
+
+/**
+ * The transaction that moves real money for a Lend & Borrow event.
+ * start = the day you lent/borrowed; repay = a repayment. Money out → expense, money in → income.
+ */
+export function iouTransaction(iou: IOU, stage: 'start' | 'repay', amount: number, accountId: string, paymentMethod: Txn['paymentMethod'], date = todayStr()):
+  Pick<Txn, 'type' | 'amount' | 'categoryId' | 'accountId' | 'paymentMethod' | 'description' | 'date' | 'notes'> {
+  const lent = iou.direction === 'lent';
+  const out = stage === 'start' ? lent : !lent;
+  const who = iou.person.trim();
+  const description = stage === 'start' ? (lent ? `Lent to ${who}` : `Borrowed from ${who}`) : (lent ? `${who} paid me back` : `Paid back ${who}`);
+  return { type: out ? 'expense' : 'income', amount, categoryId: LOAN_CATS[out ? 'out' : 'in'].id, accountId, paymentMethod, description, date, notes: iou.note ? `Lend & Borrow: ${iou.note}` : 'Lend & Borrow' };
+}
+
+/** Does this event take money out of your account? */
+export const iouMoneyOut = (iou: IOU, stage: 'start' | 'repay') => (stage === 'start' ? iou.direction === 'lent' : iou.direction === 'borrowed');
