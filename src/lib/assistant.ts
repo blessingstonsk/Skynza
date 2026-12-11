@@ -12,7 +12,7 @@ import {
   type SpendCheck,
 } from './calc';
 import { insights, parseQuick, suggestCategory } from './smart';
-import { findSubscriptions, iouSummary, noSpend } from './extras';
+import { findSubscriptions, iouSummary, noSpend, planBudget, type BudgetPlan } from './extras';
 
 export type Mood = 'happy' | 'think' | 'worry' | 'party' | 'wave';
 
@@ -34,6 +34,12 @@ export interface BotReply {
   draft?: DraftTxn & { check: SpendCheck; categoryLabel: string; accountLabel: string };
   /** Asks the app to open a page. */
   go?: string;
+  /** A monthly budget Skynza planned — the user confirms it before it's saved. */
+  plan?: BudgetPlan;
+  /** A Lend & Borrow entry or goal Claude proposed (AI mode) — confirmed on a card. */
+  act?: import('./aiActions').ActCard;
+  /** What Skynza offered to do next; "yes / you do it / go ahead" runs this message. */
+  offer?: string;
   /** Not understood locally — may be sent to AI mode. */
   unknown?: boolean;
 }
@@ -218,7 +224,7 @@ function topAnswer(db: DB, q: string): BotReply {
 function budgetAnswer(db: DB): BotReply {
   const m = currentYm();
   const st = budgetStatus(db, m);
-  if (!st.total) return { text: `You haven't set a budget yet. Set one and I'll warn you before you overspend.`, chips: ['Open Budget'], go: undefined, mood: 'think' };
+  if (!st.total) return { text: `You haven't set a budget yet. Shall I plan one for you from your spending? I'll warn you before you overspend.`, chips: ['Plan my budget for me', 'Open Budget'], offer: 'plan my budget', mood: 'think' };
   const over = st.rows.filter((r) => r.level === 'over').map((r) => `${r.category.icon} ${r.category.name} (${pctStr(r.pct)})`);
   const warn = st.rows.filter((r) => r.level === 'critical' || r.level === 'warning').map((r) => `${r.category.icon} ${r.category.name} (${pctStr(r.pct)})`);
   const pctUsed = (st.spent / st.total) * 100;
@@ -227,6 +233,17 @@ function budgetAnswer(db: DB): BotReply {
   if (warn.length) text += `\n▲ Close to the limit: ${warn.join(', ')}`;
   if (!over.length && !warn.length) text += `\nEvery category is on track. 🎯`;
   return { text, chips: ['Open Budget', 'Tips to save'], mood: over.length ? 'worry' : pctUsed > 70 ? 'think' : 'happy' };
+}
+
+export function planAnswer(db: DB): BotReply {
+  const p = planBudget(db);
+  if (!p) return { text: `I need a little spending history to plan from — add a week or so of expenses (or import your Excel sheet) and ask me again.`, chips: ['Add an expense', 'Open Import'], mood: 'think' };
+  const had = budgetStatus(db, currentYm()).rows.length > 0;
+  let text = `Here's a monthly budget I planned from what you spent in **${p.basis}**: **${inr(p.total)}** a month.`;
+  if (p.trimmed > 0) text += `\nI kept bills as they are and trimmed flexible spending (food, shopping, outings…) by ${inr(p.trimmed)}.`;
+  if (p.income > 0) text += p.savings > 0 ? `\nWith your usual income of ${inr(p.income)}, that leaves about **${inr(p.savings)}** to save each month. 🐖` : `\n⚠️ Your bills alone are close to your income of ${inr(p.income)} — there's little room to save. Let's look at cutting a fixed cost.`;
+  text += `\nShall I set it?${had ? ' (It replaces your current budgets for these categories.)' : ''}`;
+  return { text, plan: p, mood: 'think' };
 }
 
 function lastAnswer(db: DB): BotReply {
@@ -281,7 +298,7 @@ function tipsAnswer(db: DB): BotReply {
   if (s.food > 0 && s.expense > 0 && s.food / s.expense > 0.25) tips.push(`Food is ${pctStr((s.food / s.expense) * 100)} of your spending — cooking a few more meals at home helps a lot.`);
   for (const i of insights(db, m, s).slice(0, 2)) tips.push(`${i.icon} ${i.text}`);
   if (!tips.length) tips.push('Record every expense for a week — just knowing where money goes cuts spending by itself.');
-  return { text: `Here's what I see:\n${tips.slice(0, 4).map((t) => `• ${t}`).join('\n')}`, chips: ['Top spending', 'Budget status'], mood: 'think' };
+  return { text: `Here's what I see:\n${tips.slice(0, 4).map((t) => `• ${t}`).join('\n')}`, chips: ['Plan my budget for me', 'Top spending'], offer: 'plan my budget', mood: 'think' };
 }
 
 function recentAnswer(db: DB): BotReply {
@@ -321,11 +338,11 @@ function subsAnswer(db: DB): BotReply {
 }
 
 const HELP: BotReply = {
-  text: `I'm **Skynza**, your money buddy. You can ask me things like:\n• "How much money do I have?"\n• "How much did I spend on food this month?"\n• "Can I afford 2000?"\n• "How long will my money last?"\n• "Any bills due?"\n• "Who owes me money?"\n• "What's my no-spend streak?"\n…or just tell me what you spent: **"spent 120 on lunch from cash"** and I'll add it.`,
+  text: `I'm **Skynza**, your money buddy. You can ask me things like:\n• "How much money do I have?"\n• "How much did I spend on food this month?"\n• "Can I afford 2000?"\n• "How long will my money last?"\n• "Any bills due?"\n• "Plan my monthly budget"\n• "Who owes me money?"\n• "What's my no-spend streak?"\n…or just tell me what you spent: **"spent 120 on lunch from cash"** and I'll add it.`,
   chips: ['How much money do I have?', 'Spent this month', 'Tips to save'], mood: 'wave',
 };
 
-const NAV: Record<string, string> = { budget: 'budget', transactions: 'transactions', recurring: 'recurring', goals: 'goals', reports: 'reports', accounts: 'accounts', debt: 'debt', settings: 'settings', dashboard: 'dashboard', lend: 'lend', calendar: 'calendar' };
+const NAV: Record<string, string> = { import: 'settings', budget: 'budget', transactions: 'transactions', recurring: 'recurring', goals: 'goals', reports: 'reports', accounts: 'accounts', debt: 'debt', settings: 'settings', dashboard: 'dashboard', lend: 'lend', calendar: 'calendar' };
 
 /** Main entry: understand a message and answer it. */
 export function reply(db: DB, raw: string, name = ''): BotReply {
@@ -379,6 +396,7 @@ export function reply(db: DB, raw: string, name = ''): BotReply {
   if (has(q, /\b(top|biggest|most|largest|highest|where (did|does) (my )?money go)\b/)) return topAnswer(db, q);
   if (has(q, /\b(spend|spent|spending|expense|expenses|cost)\b/)) return spendAnswer(db, q);
   if (has(q, /\b(cash|upi|gpay|bank|card)\b/)) return balanceAnswer(db, q);
+  if (has(q, /\b(plan|make|create|set ?up|setup|set|suggest|build|prepare|do|fix|decide)\b.*\bbudget|\bbudget\b.*\b(plan|for me|yourself|suggest)/)) return planAnswer(db);
   if (has(q, /\bbudget/)) return budgetAnswer(db);
   if (has(q, /\b(bill|bills|due|upcoming|emi|rent|subscription|recurring)\b/)) return billsAnswer(db);
   if (has(q, /\b(goal|goals|saving for|save for)\b/)) return goalsAnswer(db);
@@ -431,7 +449,7 @@ export function nudge(db: DB, now = todayStr()): string | null {
   return null;
 }
 
-/** Compact money snapshot for AI mode (no account numbers, no notes). */
+/** Money snapshot for AI mode (no account numbers, no notes). Ids let Claude propose actions. */
 export function aiContext(db: DB, name: string, now = todayStr()): string {
   const m = currentYm();
   const s = monthSummary(db, m);
@@ -439,21 +457,30 @@ export function aiContext(db: DB, name: string, now = todayStr()): string {
   const f = forecast(db, m);
   const st = budgetStatus(db, m, s);
   const idx = indexDB(db);
-  const last = shiftYm(m, -1);
-  const ls = monthSummary(db, last);
-  const recent = [...db.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 25)
-    .map((t) => `${t.date} ${t.type} ₹${t.amount} ${t.description}${t.type !== 'transfer' ? ` [${topCat(idx, t)?.name ?? '-'}]` : ''}`);
+  const months = [1, 2, 3].map((i) => shiftYm(m, -i)).map((x) => ({ m: x, s: monthSummary(db, x, idx) })).filter((x) => x.s.count > 0);
+  const recent = [...db.transactions].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 40)
+    .map((t) => `${t.date} ${t.type} ₹${t.amount} "${t.description.slice(0, 40)}"${t.type !== 'transfer' ? ` [${topCat(idx, t)?.id ?? '-'}]` : ''} acc:${t.accountId}`);
+  const io = iouSummary(db, now);
+  const ns = noSpend(db, now);
+  const subs = findSubscriptions(db, now);
+  const cats = db.categories.filter((c) => !c.parentId && !c.archived);
   return [
-    `Today: ${now}. User's name: ${name || 'unknown'}. Currency: INR (Indian numbering).`,
-    `Accounts: ${bs.accounts.filter((a) => !a.account.archived).map((a) => `${a.account.name} (${a.account.type}) ₹${a.balance}`).join('; ')}. Available total ₹${bs.liquid}.`,
-    `${monthLabel(m)}: opening ₹${s.opening}, income ₹${s.income}, spent ₹${s.expense}, left ₹${f.fundsLeft}, ${f.daysLeft} days left, safe daily spend ₹${f.safeDaily}, ${f.runsOutOn ? `runs out ~${f.runsOutOn} (short ₹${f.shortBy})` : `lasts the month with ~₹${f.leftAtMonthEnd} spare`}, bills still due ₹${f.pendingRecurring}.`,
-    `Spending by category this month: ${s.byCategory.slice(0, 10).map((c) => `${c.name} ₹${c.amount}`).join(', ') || 'none'}.`,
-    `Last month (${monthLabel(last)}): income ₹${ls.income}, spent ₹${ls.expense}; top: ${ls.byCategory.slice(0, 5).map((c) => `${c.name} ₹${c.amount}`).join(', ') || 'none'}.`,
-    st.total ? `Budget: ₹${st.spent} of ₹${st.total} used; ${st.rows.map((r) => `${r.category.name} ${Math.round(r.pct)}%`).join(', ')}.` : 'No budget set.',
+    `Today: ${now} (${new Date().toLocaleDateString('en-IN', { weekday: 'long' })}). User's name: ${name || 'unknown'}. Currency: INR.`,
+    `Accounts (id: name, type, balance): ${bs.accounts.filter((a) => !a.account.archived).map((a) => `${a.account.id}: ${a.account.name}, ${a.account.type}, ₹${a.balance}`).join('; ')}. Available total ₹${bs.liquid}.`,
+    `Expense categories (id: name, fixed/variable): ${cats.filter((c) => c.type === 'expense').map((c) => `${c.id}: ${c.name}, ${c.nature}`).join('; ')}.`,
+    `Income categories: ${cats.filter((c) => c.type === 'income').map((c) => `${c.id}: ${c.name}`).join('; ')}.`,
+    `${monthLabel(m)} so far: opening ₹${s.opening}, income ₹${s.income}, spent ₹${s.expense}, left ₹${f.fundsLeft}, ${f.daysLeft} days left, safe daily spend ₹${f.safeDaily}, ${f.runsOutOn ? `runs out ~${f.runsOutOn} (short ₹${f.shortBy})` : `lasts the month with ~₹${f.leftAtMonthEnd} spare`}, bills still due ₹${f.pendingRecurring}.`,
+    `This month by category: ${s.byCategory.slice(0, 12).map((c) => `${c.id} ₹${c.amount}`).join(', ') || 'none'}.`,
+    ...months.map(({ m: x, s: ms }) => `${monthLabel(x)}: income ₹${ms.income}, spent ₹${ms.expense}, saved ₹${ms.savings}; by category: ${ms.byCategory.slice(0, 12).map((c) => `${c.id} ₹${c.amount}`).join(', ')}.`),
+    `Monthly savings target: ${db.settings.monthlySavingsTarget ? `₹${db.settings.monthlySavingsTarget}` : 'not set'}.`,
+    st.rows.length ? `Current monthly budgets (category: limit, spent this month): ${st.rows.map((r) => `${r.category.id}: ₹${r.budget}, ₹${r.spent}`).join('; ')}.` : 'No budget set yet.',
+    `Recurring bills/income: ${db.recurring.filter((r) => r.active).map((r) => `${r.name} ${r.type} ₹${r.amount} ${r.frequency}, next ${r.nextDue}`).join('; ') || 'none'}.`,
+    `Untracked repeat payments spotted: ${subs.map((x) => `${x.name} ₹${x.amount}/month`).join('; ') || 'none'}.`,
     `Upcoming bills (30d): ${upcoming(db, 30).filter((x) => x.type === 'expense').map((x) => `${x.name} ₹${x.amount} on ${x.date}`).join('; ') || 'none'}.`,
-    `Goals: ${db.goals.filter((g) => !g.archived).map((g) => `${g.name} ₹${g.current}/₹${g.target}`).join('; ') || 'none'}.`,
-    (() => { const io = iouSummary(db, now); return `Lend & Borrow: others owe ₹${io.owedToMe}, user owes ₹${io.iOwe}${io.people.length ? ` (${io.people.slice(0, 6).map((p) => `${p.person} ${p.net > 0 ? 'owes user' : 'is owed'} ₹${Math.abs(p.net)}`).join('; ')})` : ''}.`; })(),
-    (() => { const ns = noSpend(db, now); return `No-spend streak: ${ns.current} days (best ${ns.best}); ${ns.thisMonth} no-spend days this month.`; })(),
-    `Recent transactions:\n${recent.join('\n')}`,
+    `Goals: ${db.goals.filter((g) => !g.archived).map((g) => `${g.name} ₹${g.current}/₹${g.target} by ${g.targetDate}`).join('; ') || 'none'}.`,
+    `Debts/EMIs: ${db.debts.filter((d) => d.active).map((d) => `${d.name} outstanding ₹${d.outstanding}, EMI ₹${d.emi}`).join('; ') || 'none'}.`,
+    `Lend & Borrow: others owe ₹${io.owedToMe}, user owes ₹${io.iOwe}${io.people.length ? ` (${io.people.slice(0, 8).map((p) => `${p.person} ${p.net > 0 ? 'owes user' : 'is owed'} ₹${Math.abs(p.net)}`).join('; ')})` : ''}.`,
+    `No-spend streak: ${ns.current} days (best ${ns.best}); ${ns.thisMonth} no-spend days this month.`,
+    `Last 40 transactions:\n${recent.join('\n')}`,
   ].join('\n');
 }

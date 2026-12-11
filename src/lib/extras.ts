@@ -175,3 +175,104 @@ export function findSubscriptions(db: DB, now = todayStr()): FoundSub[] {
   }
   return out.sort((a, b) => b.amount - a.amount);
 }
+
+// ---------------------------------------------------------------- budget planner (Skynza plans it for you)
+
+export interface PlanItem { categoryId: string; name: string; icon: string; amount: number; avg: number; fixed: boolean }
+export interface BudgetPlan {
+  items: PlanItem[];
+  total: number;
+  income: number; // typical monthly income (0 if unknown)
+  savings: number; // what the plan leaves you each month (income − total), 0 if income unknown
+  basis: string; // e.g. "Sep–Nov 2026"
+  trimmed: number; // how much less than your average flexible spending
+}
+
+const roundTo = (v: number, step: number) => Math.ceil(v / step) * step;
+const monthlyOf = (amount: number, f: string) =>
+  f === 'daily' ? amount * 30 : f === 'weekly' ? (amount * 52) / 12 : f === 'quarterly' ? amount / 3 : f === 'yearly' ? amount / 12 : amount;
+
+/**
+ * Plans a monthly budget from your own history: the last 3 months with data (or this month so far, scaled up).
+ * Bills and other fixed costs get what they really cost; flexible spending gets a 10% trim, and more if
+ * that's what it takes to keep your savings target (or 20% of income) — never below 60% of what you spend.
+ */
+export function planBudget(db: DB, now = todayStr()): BudgetPlan | null {
+  const idx = indexDB(db);
+  const m = ym(now);
+  const months: string[] = [];
+  for (let i = 1; i <= 6 && months.length < 3; i++) {
+    const p = addDaysYm(m, -i);
+    if (db.transactions.some((t) => t.type === 'expense' && t.date.startsWith(p))) months.push(p);
+  }
+  let scale = 1;
+  let use = months;
+  const day = Number(now.slice(8, 10));
+  if (!months.length) {
+    if (day < 7 || !db.transactions.some((t) => t.type === 'expense' && t.date.startsWith(m))) return null;
+    use = [m];
+    scale = daysInMonth(m) / day;
+  }
+  const spend = new Map<string, number>();
+  let incP = 0;
+  for (const t of db.transactions) {
+    if (!use.includes(ym(t.date)) || t.type === 'transfer') continue;
+    if (t.type === 'income') { incP += toP(t.amount); continue; }
+    const c = topCat(idx, t);
+    if (!c || c.group === 'savings') continue;
+    spend.set(c.id, (spend.get(c.id) ?? 0) + toP(t.amount));
+  }
+  const n = use.length;
+  const rec = new Map<string, number>();
+  let recIncome = 0;
+  for (const r of db.recurring) {
+    if (!r.active) continue;
+    const v = monthlyOf(r.amount, r.frequency);
+    if (r.type === 'income') { recIncome += v; continue; }
+    const c = topCat(idx, r);
+    if (c && c.group !== 'savings') rec.set(c.id, (rec.get(c.id) ?? 0) + v);
+  }
+  const income = Math.max(fromP(incP) * scale / n, recIncome);
+  const items: PlanItem[] = [];
+  for (const id of new Set([...spend.keys(), ...rec.keys()])) {
+    const c = idx.cat.get(id);
+    if (!c || c.archived) continue;
+    const avg = (fromP(spend.get(id) ?? 0) * scale) / n;
+    const base = Math.max(avg, rec.get(id) ?? 0);
+    if (base < 50) continue;
+    const fixed = c.nature === 'fixed' || (rec.get(id) ?? 0) >= avg * 0.8;
+    items.push({ categoryId: id, name: c.name, icon: c.icon, avg: Math.round(avg), fixed, amount: fixed ? roundTo(base, 100) : roundTo(avg * 0.9, 50) });
+  }
+  if (!items.length) return null;
+  // Make room for savings if the plan eats into them.
+  const goal = db.settings.monthlySavingsTarget > 0 ? db.settings.monthlySavingsTarget : income * 0.2;
+  const sum = () => items.reduce((a, i) => a + i.amount, 0);
+  if (income > 0 && sum() > income - goal) {
+    let over = sum() - (income - goal);
+    for (const it of [...items].filter((i) => !i.fixed).sort((a, b) => b.amount - a.amount)) {
+      const floor = roundTo(it.avg * 0.6, 50);
+      const cut = Math.min(over, it.amount - floor);
+      if (cut <= 0) continue;
+      it.amount = Math.max(floor, roundTo(it.amount - cut, 50));
+      over = sum() - (income - goal);
+      if (over <= 0) break;
+    }
+  }
+  items.sort((a, b) => b.amount - a.amount);
+  const total = sum();
+  const flexAvg = items.filter((i) => !i.fixed).reduce((a, i) => a + i.avg, 0);
+  const flexPlan = items.filter((i) => !i.fixed).reduce((a, i) => a + i.amount, 0);
+  const label = (x: string) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(x.slice(5)) - 1]} ${x.slice(0, 4)}`;
+  const sorted = [...use].sort();
+  return {
+    items, total, income: Math.round(income), savings: income > 0 ? Math.round(income - total) : 0,
+    basis: scale !== 1 ? `${label(m)} so far` : sorted.length === 1 ? label(sorted[0]) : `${label(sorted[0])} – ${label(sorted[sorted.length - 1])}`,
+    trimmed: Math.max(0, Math.round(flexAvg - flexPlan)),
+  };
+}
+
+function addDaysYm(m: string, n: number) {
+  const [y, mo] = m.split('-').map(Number);
+  const d = new Date(y, mo - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}

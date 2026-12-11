@@ -2,7 +2,9 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useDB, useStore } from '../data/store';
 import { useUI } from '../uiContext';
 import type { Page } from '../uiContext';
-import { aiContext, describeDraft, nudge, opening, reply, type BotReply, type Mood } from '../lib/assistant';
+import { aiContext, describeDraft, nudge, opening, planAnswer, reply, type BotReply, type Mood } from '../lib/assistant';
+import { uid } from '../lib/defaults';
+import { aiActionsToReplies } from '../lib/aiActions';
 import { balancesById } from '../lib/calc';
 import { inr } from '../lib/money';
 import { prettyDate } from '../lib/dates';
@@ -61,7 +63,15 @@ export function SkynzaAvatar({ mood = 'happy', talking, size = 64, className }: 
 
 // ------------------------------------------------------------------ chat
 
-interface Msg { id: string; from: 'bot' | 'me'; text: string; chips?: string[]; mood?: Mood; draft?: BotReply['draft']; draftState?: 'open' | 'added' | 'cancelled'; ai?: boolean }
+/** Pick the buddy's face from what Claude said. */
+function guessMood(t: string): Mood {
+  if (/🎉|🥳|congrat|well done|great job|awesome|nice work|amazing/i.test(t)) return 'party';
+  if (/⚠️|careful|overspent|over budget|run out|short by|too much|worried|tight/i.test(t)) return 'worry';
+  if (/^(hi|hey|hello)\b/i.test(t)) return 'wave';
+  return 'happy';
+}
+
+interface Msg { id: string; from: 'bot' | 'me'; text: string; chips?: string[]; mood?: Mood; draft?: BotReply['draft']; draftState?: 'open' | 'added' | 'cancelled'; plan?: BotReply['plan']; planState?: 'open' | 'applied' | 'cancelled'; act?: BotReply['act']; actState?: 'open' | 'done' | 'cancelled'; offer?: string; ai?: boolean }
 
 const NAME_KEY = 'skynza-name', CHAT_KEY = 'skynza-chat', AI_KEY = 'skynza-ai', VOICE_KEY = 'skynza-voice', SEEN_KEY = 'skynza-seen';
 const mid = () => Math.random().toString(36).slice(2, 10);
@@ -135,7 +145,7 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
   const [mood, setMood] = useState<Mood>('wave');
   const [talking, setTalking] = useState(false);
   const [aiAvail, setAiAvail] = useState(false);
-  const [aiOn, setAiOn] = useState(() => ls.get(AI_KEY) === '1');
+  const [aiOn, setAiOn] = useState(() => ls.get(AI_KEY) !== '0'); // on by default once a key is saved
   const [voice, setVoice] = useState(() => ls.get(VOICE_KEY) === '1');
   const [listening, setListening] = useState(false);
   const [bubble, setBubble] = useState<string | null>(null);
@@ -167,7 +177,15 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
         const delay = reduced() ? 0 : Math.min(1300, 350 + b.text.length * 9);
         setTimeout(() => {
           setTyping(false);
-          setMsgs((m) => [...m, { id: mid(), from: 'bot', text: b.text, chips: b.chips, mood: b.mood, draft: b.draft, draftState: b.draft ? 'open' : undefined, ai }]);
+          setMsgs((m) => [
+            ...m.map((x) => ({
+              ...x,
+              draftState: b.draft && x.draftState === 'open' ? 'cancelled' as const : x.draftState,
+              planState: b.plan && x.planState === 'open' ? 'cancelled' as const : x.planState,
+              actState: b.act && x.actState === 'open' && x.act?.kind === b.act.kind ? 'cancelled' as const : x.actState,
+            })),
+            { id: mid(), from: 'bot', text: b.text, chips: b.chips, mood: b.mood, draft: b.draft, draftState: b.draft ? 'open' : undefined, plan: b.plan, planState: b.plan ? 'open' : undefined, act: b.act, actState: b.act ? 'open' : undefined, offer: b.offer, ai },
+          ]);
           setMood(b.mood ?? 'happy');
           if (b.mood === 'party') setBurst((x) => x + 1);
           setTalking(true);
@@ -228,6 +246,59 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
     ui.openTxn({ type: d.type, amount: d.amount, description: d.description, categoryId: d.categoryId, subcategoryId: d.subcategoryId, accountId: d.accountId, date: d.date });
   };
 
+  const applyPlan = async (m: Msg) => {
+    const p = m.plan!;
+    const d = dbRef.current;
+    const recs = p.items.map((it) => ({ id: d.budgets.find((b) => b.month === 'default' && b.categoryId === it.categoryId)?.id ?? uid('bg'), categoryId: it.categoryId, month: 'default', amount: it.amount }));
+    const ok = await save('budgets', recs);
+    setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, planState: ok ? 'applied' : 'open' } : x)));
+    if (ok) say({ text: `Done ✅ Your monthly budget is set — **${inr(p.total)}** across ${p.items.length} categories. I'll warn you when a category gets close to its limit.`, mood: 'party', chips: ['Budget status', 'Open Budget', 'Tips to save'] });
+  };
+  const cancelPlan = (m: Msg) => {
+    setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, planState: 'cancelled' } : x)));
+    say({ text: 'Okay, I left your budget as it is. You can change any amount on the Budget page.', mood: 'happy', chips: ['Open Budget'] });
+  };
+
+  const applyAct = async (m: Msg) => {
+    const a = m.act!;
+    const ok = a.kind === 'iou' ? await save('ious', a.iou!) : await save('goals', a.goal!);
+    setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, actState: ok ? 'done' : 'open' } : x)));
+    if (ok) say({ text: a.kind === 'iou' ? `Saved in Lend & Borrow ✅ I'll remind you${a.iou!.dueDate ? ' when it\'s due' : ''}.` : `Goal created ✅ Add money to it from the Goals page whenever you save.`, mood: 'party', chips: [a.kind === 'iou' ? 'Open Lend & Borrow' : 'Open Goals'] });
+  };
+  const cancelAct = (m: Msg) => {
+    setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, actState: 'cancelled' } : x)));
+    say({ text: 'Okay, not saved. 👍', mood: 'happy' });
+  };
+
+  /** Chat history for Claude, including what each card proposed and what the user did with it. */
+  const historyFor = (list: Msg[]) => list.slice(-14).map((m) => {
+    let content = m.text;
+    if (m.draft) content += ` [card: ${m.draft.type} ${inr(m.draft.amount)} "${m.draft.description}" ${m.draft.categoryLabel}, ${m.draft.accountLabel}, ${m.draft.date} — ${m.draftState === 'added' ? 'user added it' : m.draftState === 'cancelled' ? 'not added' : 'waiting for the user'}]`;
+    if (m.plan) content += ` [card: monthly budget ${m.plan.items.map((i) => `${i.name} ${inr(i.amount)}`).join(', ')} — ${m.planState === 'applied' ? 'user set it' : m.planState === 'cancelled' ? 'not set' : 'waiting for the user'}]`;
+    if (m.act) content += ` [card: ${m.act.title}, ${m.act.lines.map(([k, v]) => `${k} ${v}`).join(', ')} — ${m.actState === 'done' ? 'user saved it' : m.actState === 'cancelled' ? 'not saved' : 'waiting for the user'}]`;
+    return { role: m.from === 'me' ? 'user' as const : 'assistant' as const, content };
+  });
+
+  const askAI = async (text: string, fallback: () => BotReply) => {
+    setTyping(true); setMood('think');
+    try {
+      const d = dbRef.current;
+      const out = await adapter.aiChat(historyFor([...msgs, { id: '', from: 'me', text }]), aiContext(d, name ?? ''), {
+        categories: d.categories.filter((c) => !c.parentId && !c.archived).map((c) => c.id),
+        accounts: d.accounts.filter((a) => !a.archived).map((a) => a.id),
+      });
+      setTyping(false);
+      const { replies, go, skipped } = aiActionsToReplies(dbRef.current, out.actions);
+      const note = skipped.length ? `\n(I couldn't prepare ${skipped.join(', ')}.)` : '';
+      const first: BotReply = { text: (out.text || (replies.length ? 'Here you go:' : 'Done.')) + note, mood: guessMood(out.text), go };
+      say([first, ...replies], true);
+    } catch (e) {
+      setTyping(false);
+      const r = fallback();
+      say({ ...r, text: `⚠️ ${(e as Error).message}\n${r.text}` });
+    }
+  };
+
   const send = async (raw: string) => {
     const text = raw.trim();
     if (!text) return;
@@ -247,26 +318,29 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
     const pending = [...msgs].reverse().find((m) => m.draft && m.draftState === 'open');
     if (pending && /^(yes|yeah|yep|ok|okay|sure|add|add it|do it|confirm|y|haan|ha)\b/i.test(q)) { void addDraft(pending); return; }
     if (pending && /^(no|nope|cancel|don't|dont|n|stop)\b/i.test(q)) { cancelDraft(pending); return; }
+    // "yes / you set it / go ahead / do it for me" — act on what Skynza just proposed or offered
+    const agree = /^(yes|yeah|yep|yup|ya|ok|okay|k|sure|y|haan|ha|han|fine|please|go ahead|go on|apply|confirm|done|set|set it|do it|do that|proceed)\b|\b(you|u|yourself)\b.*\b(set|do|make|create|plan|decide|handle|fix)\b|\b(set|do|make|plan|decide)\b.*\b(it|that|one|for me|yourself)\b/i.test(q);
+    const refuse = /^(no|nope|nah|cancel|don't|dont|n|stop|later|not now)\b/i.test(q);
+    const plan = [...msgs].reverse().find((m) => m.plan && m.planState === 'open');
+    if (plan && agree) { void applyPlan(plan); return; }
+    if (plan && refuse) { cancelPlan(plan); return; }
+    const act = [...msgs].reverse().find((m) => m.act && m.actState === 'open');
+    if (act && /^(yes|yeah|yep|ok|okay|sure|y|save|save it|add it|do it|confirm|go ahead|haan|ha)\b/i.test(q)) { void applyAct(act); return; }
+    if (act && refuse) { cancelAct(act); return; }
+    const last = [...msgs].reverse().find((m) => m.from === 'bot');
+    if (last?.offer && agree) {
+      if (last.offer === 'plan my budget') say(planAnswer(dbRef.current)); else say(reply(dbRef.current, last.offer, name ?? ''));
+      return;
+    }
+    if (last?.offer && refuse) { say({ text: 'No problem — just ask whenever you want. 👍', mood: 'happy' }); return; }
 
     if (/^(add an expense|add another|add expense)$/i.test(text)) { say({ text: `Tell me what you spent — like **"tea 20 cash"**, **"petrol 500"** or **"got 2000 from dad"**.`, mood: 'happy' }); return; }
     if (/^no spending today$/i.test(text)) { say({ text: `A no-spend day! 🎉 That's how savings grow${name ? `, ${name}` : ''}.`, mood: 'party' }); return; }
     if (/^(forget my name|change my name)$/i.test(text)) { localStorage.removeItem(NAME_KEY); setName(null); say({ text: 'Sure — what should I call you?', mood: 'wave' }); return; }
 
-    const r = reply(dbRef.current, text, name ?? '');
-    if (r.unknown && aiOn && aiAvail) {
-      setTyping(true); setMood('think');
-      try {
-        const history = [...msgs, { id: '', from: 'me' as const, text }].slice(-12).map((m) => ({ role: m.from === 'me' ? 'user' as const : 'assistant' as const, content: m.text }));
-        const out = await adapter.aiChat(history, aiContext(dbRef.current, name ?? ''));
-        setTyping(false);
-        say({ text: out, mood: 'happy' }, true);
-      } catch (e) {
-        setTyping(false);
-        say({ ...r, text: `${(e as Error).message}\n${r.text}` });
-      }
-      return;
-    }
-    say(r);
+    // AI mode: Claude reads the message and your data, answers and proposes actions.
+    if (aiOn && aiAvail) { await askAI(text, () => reply(dbRef.current, text, name ?? '')); return; }
+    say(reply(dbRef.current, text, name ?? ''));
   };
 
   const onChip = (c: string) => {
@@ -357,6 +431,36 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
                         <button type="button" className="btn sm ghost" onClick={() => cancelDraft(m)}>Cancel</button>
                       </div>
                     ) : <div className="muted small">{m.draftState === 'added' ? '✅ Added' : 'Not added'}</div>}
+                  </div>
+                )}
+                {m.plan && (
+                  <div className={cx('sky-draft sky-plan', m.planState === 'applied' ? 'added' : m.planState)}>
+                    <div className="sky-draft-amt">{inr(m.plan.total)}<span className="muted small"> / month</span></div>
+                    <ul className="sky-plan-l">
+                      {m.plan.items.map((it) => (
+                        <li key={it.categoryId}><span>{it.icon} {it.name}{it.fixed && <span className="muted small"> · bill</span>}</span><b className="money">{inr(it.amount)}</b>{!it.fixed && it.avg > it.amount && <span className="muted small sky-plan-was">was ~{inr(it.avg)}</span>}</li>
+                      ))}
+                    </ul>
+                    {m.plan.income > 0 && <div className="small">Income ~{inr(m.plan.income)} · saves <b className={m.plan.savings > 0 ? 't-pos' : 't-neg'}>{inr(m.plan.savings)}</b></div>}
+                    {m.planState === 'open' ? (
+                      <div className="row gap">
+                        <button type="button" className="btn sm primary" onClick={() => applyPlan(m)}>✓ Set this budget</button>
+                        <button type="button" className="btn sm" onClick={() => { setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, planState: 'cancelled' } : x))); ui.go('budget'); }}>✎ Adjust</button>
+                        <button type="button" className="btn sm ghost" onClick={() => cancelPlan(m)}>Cancel</button>
+                      </div>
+                    ) : <div className="muted small">{m.planState === 'applied' ? '✅ Budget set' : 'Not set'}</div>}
+                  </div>
+                )}
+                {m.act && (
+                  <div className={cx('sky-draft', m.actState === 'done' ? 'added' : m.actState)}>
+                    <div className="sky-draft-amt sm">{m.act.kind === 'iou' ? '🤝' : '🎯'} {m.act.title}</div>
+                    <dl>{m.act.lines.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl>
+                    {m.actState === 'open' ? (
+                      <div className="row gap">
+                        <button type="button" className="btn sm primary" onClick={() => applyAct(m)}>✓ Save</button>
+                        <button type="button" className="btn sm ghost" onClick={() => cancelAct(m)}>Cancel</button>
+                      </div>
+                    ) : <div className="muted small">{m.actState === 'done' ? '✅ Saved' : 'Not saved'}</div>}
                   </div>
                 )}
                 {m.id === lastBot && m.chips && m.chips.length > 0 && !typing && (

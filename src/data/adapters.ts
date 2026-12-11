@@ -18,8 +18,12 @@ export interface Adapter {
   /** Skynza AI mode (Claude through Apps Script). */
   aiStatus(): Promise<boolean>;
   aiSetKey(key: string): Promise<boolean>;
-  aiChat(messages: { role: 'user' | 'assistant'; content: string }[], context: string): Promise<string>;
+  aiChat(messages: { role: 'user' | 'assistant'; content: string }[], context: string, ids: AiIds): Promise<AiResult>;
 }
+
+export interface AiIds { categories: string[]; accounts: string[] }
+/** Claude's reply: text plus any actions it proposes (each shown to the user as a card to confirm). */
+export interface AiResult { text: string; actions: { name: string; input: Record<string, unknown> }[] }
 
 // ------------------------------------------------------------------ Google Apps Script
 
@@ -62,7 +66,13 @@ export class SheetsAdapter implements Adapter {
   sheetUrl() { return gas<string>('api_sheetUrl'); }
   aiStatus() { return gas<boolean>('api_aiStatus'); }
   aiSetKey(key: string) { return gas<boolean>('api_aiSetKey', key); }
-  aiChat(messages: { role: 'user' | 'assistant'; content: string }[], context: string) { return gas<string>('api_aiChat', JSON.stringify({ messages, context })); }
+  async aiChat(messages: { role: 'user' | 'assistant'; content: string }[], context: string, ids: AiIds): Promise<AiResult> {
+    const raw = await gas<string>('api_aiChat', JSON.stringify({ messages, context, ids }));
+    try {
+      const r = JSON.parse(raw);
+      return { text: String(r.text ?? ''), actions: Array.isArray(r.actions) ? r.actions : [] };
+    } catch { return { text: raw, actions: [] }; } // older backend: plain text
+  }
 }
 
 // ------------------------------------------------------------------ Local (dev / offline demo)
@@ -113,7 +123,7 @@ export class LocalAdapter implements Adapter {
   async sheetUrl() { return ''; }
   async aiStatus() { return false; }
   async aiSetKey(): Promise<boolean> { throw new Error('AI mode works in the Google Sheet version of Skynza.'); }
-  async aiChat(): Promise<string> { throw new Error('AI mode works in the Google Sheet version of Skynza.'); }
+  async aiChat(): Promise<AiResult> { throw new Error('AI mode works in the Google Sheet version of Skynza.'); }
 }
 
 export const createAdapter = (): Adapter => (hasAppsScript() ? new SheetsAdapter() : new LocalAdapter());

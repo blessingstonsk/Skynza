@@ -825,3 +825,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
 @keyframes flame { 0%, 100% { transform: perspective(300px) rotateY(-12deg) scale(1); } 50% { transform: perspective(300px) rotateY(12deg) scale(1.06, 1.1); } }
 .subs-found { border-color: color-mix(in srgb, var(--brand) 40%, var(--border)); }
 @media (prefers-reduced-motion: reduce) { .cal-d, .streak-flame, .iou-av { animation: none !important; transition: none !important; } }
+
+/* Skynza budget plan card */
+.sky-plan-l { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; font-size: .86rem; max-height: 240px; overflow: auto; }
+.sky-plan-l li { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: baseline; }
+.sky-plan-l li .sky-plan-was { grid-column: 2; text-align: right; font-size: .72rem; text-decoration: line-through; }
+.sky-plan li { animation: msg3d .45s cubic-bezier(.2, .8, .2, 1) backwards; }
+.sky-plan li:nth-child(2) { animation-delay: .05s; } .sky-plan li:nth-child(3) { animation-delay: .1s; } .sky-plan li:nth-child(4) { animation-delay: .15s; }
+.sky-plan li:nth-child(n+5) { animation-delay: .2s; }
+.sky-draft-amt.sm { font-size: 1.05rem; }

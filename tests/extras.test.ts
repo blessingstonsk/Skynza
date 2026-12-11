@@ -1,6 +1,6 @@
 import { emptyDB } from '../src/lib/defaults';
 import type { DB, IOU, Transaction } from '../src/lib/types';
-import { calendarMonth, findSubscriptions, iouSummary, noSpend } from '../src/lib/extras';
+import { calendarMonth, findSubscriptions, iouSummary, noSpend, planBudget } from '../src/lib/extras';
 import { reply } from '../src/lib/assistant';
 import { normalizeDB } from '../src/data/schema';
 
@@ -81,5 +81,37 @@ describe('Subscription finder', () => {
     expect(findSubscriptions(db(months.map((date, i) => tx({ date, amount: 100 + i * 80, description: 'Swiggy' }))), '2026-12-10')).toHaveLength(0);
     const tea = months.flatMap((date) => [0, 1, 2, 3].map((k) => tx({ date: date.slice(0, 8) + String(3 + k * 5).padStart(2, '0'), amount: 15, description: 'Tea' })));
     expect(findSubscriptions(db(tea), '2026-12-25')).toHaveLength(0);
+  });
+});
+
+describe('Budget planner', () => {
+  const hist = (m: string) => [
+    tx({ date: `${m}-01`, type: 'income', amount: 20000, categoryId: 'salary' }),
+    tx({ date: `${m}-02`, amount: 6000, categoryId: 'rent' }),
+    tx({ date: `${m}-05`, amount: 4000, categoryId: 'food', subcategoryId: 'food-lunch' }),
+    tx({ date: `${m}-09`, amount: 3000, categoryId: 'shopping' }),
+    tx({ date: `${m}-10`, amount: 30, categoryId: 'misc' }),
+  ];
+  it('keeps bills, trims flexible spending and protects 20% savings', () => {
+    const d = db([...hist('2026-09'), ...hist('2026-10'), ...hist('2026-11')]);
+    const p = planBudget(d, '2026-12-11')!;
+    expect(p.basis).toBe('Sep 2026 – Nov 2026');
+    expect(p.income).toBe(20000);
+    const by = Object.fromEntries(p.items.map((i) => [i.categoryId, i.amount]));
+    expect(by.rent).toBe(6000);
+    expect(by.misc).toBeUndefined(); // too small to budget
+    expect(by.food).toBeLessThan(4000);
+    expect(by.shopping).toBeLessThan(3000);
+    expect(p.total).toBeLessThanOrEqual(16000); // leaves ≥ 20% of income
+    expect(p.savings).toBe(20000 - p.total);
+  });
+  it('returns nothing without history, and Skynza offers then plans', () => {
+    expect(planBudget(db(), '2026-12-11')).toBeNull();
+    const d = db([...hist('2026-10'), ...hist('2026-11')]);
+    const r = reply(d, 'how is my budget?');
+    expect(r.offer).toBe('plan my budget');
+    const plan = reply(d, 'plan my monthly budget.');
+    expect(plan.plan?.items.length).toBeGreaterThan(0);
+    expect(reply(d, 'can you make a budget for me').plan).toBeTruthy();
   });
 });
