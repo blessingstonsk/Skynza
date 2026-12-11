@@ -26,6 +26,7 @@ export interface Transaction {
   recurringId: string; // generated from a recurring template
   receiptUrl: string;
   importKey: string; // fingerprint from import, used to avoid duplicates
+  personId: string; // who it was with (People), '' = nobody
   createdAt: string;
   updatedAt: string;
 }
@@ -107,10 +108,21 @@ export interface Debt {
   active: boolean;
 }
 
+/** Someone you give money to or get money from (People section). */
+export interface Person {
+  id: string;
+  name: string;
+  photo: string; // small JPEG data URL ('' = show initials)
+  phone: string;
+  note: string;
+  createdAt: string;
+}
+
 /** Money lent to / borrowed from a person (Lend & Borrow tracker). */
 export interface IOU {
   id: string;
   person: string;
+  personId: string; // linked People record ('' = matched by name)
   direction: 'lent' | 'borrowed'; // lent = they owe you; borrowed = you owe them
   amount: number;
   repaid: number; // paid back so far
@@ -152,6 +164,7 @@ export interface DB {
   goals: Goal[];
   debts: Debt[];
   ious: IOU[];
+  people: Person[];
   settings: Settings;
 }
 

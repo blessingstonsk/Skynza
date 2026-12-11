@@ -143,7 +143,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return {
       id: uid('tx'), date: today(), type: 'expense', amount: 0, categoryId: '', subcategoryId: '', accountId: acc?.id ?? '', toAccountId: '',
       paymentMethod: acc?.type === 'cash' ? 'Cash' : 'UPI', description: '', notes: '', recurring: false, frequency: '', recurringId: '',
-      receiptUrl: '', importKey: '', createdAt: '', updatedAt: '', ...p,
+      receiptUrl: '', importKey: '', personId: '', createdAt: '', updatedAt: '', ...p,
     };
   }, []);
 

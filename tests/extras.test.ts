@@ -7,9 +7,9 @@ import { normalizeDB } from '../src/data/schema';
 let n = 0;
 const tx = (p: Partial<Transaction>): Transaction => ({
   id: `x${n++}`, date: '2026-12-01', type: 'expense', amount: 0, categoryId: 'misc', subcategoryId: '', accountId: 'acc-bank', toAccountId: '',
-  paymentMethod: 'UPI', description: '', notes: '', recurring: false, frequency: '', recurringId: '', receiptUrl: '', importKey: '', createdAt: '', updatedAt: '', ...p,
+  paymentMethod: 'UPI', description: '', notes: '', recurring: false, frequency: '', recurringId: '', receiptUrl: '', importKey: '', personId: '', createdAt: '', updatedAt: '', ...p,
 });
-const iou = (p: Partial<IOU>): IOU => ({ id: `i${n++}`, person: 'Ravi', direction: 'lent', amount: 0, repaid: 0, date: '2026-12-01', dueDate: '', note: '', settled: false, ...p });
+const iou = (p: Partial<IOU>): IOU => ({ id: `i${n++}`, person: 'Ravi', personId: '', direction: 'lent', amount: 0, repaid: 0, date: '2026-12-01', dueDate: '', note: '', settled: false, ...p });
 const db = (t: Transaction[] = [], ious: IOU[] = []): DB => ({ ...emptyDB(), transactions: t, ious });
 
 describe('Lend & Borrow', () => {

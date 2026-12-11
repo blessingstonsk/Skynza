@@ -282,6 +282,6 @@ export function rowsToTransactions(rows: ImportRow[]): Transaction[] {
     date: r.date, type: r.type, amount: r.amount, categoryId: r.type === 'transfer' ? '' : r.categoryId, subcategoryId: r.type === 'transfer' ? '' : r.subcategoryId,
     accountId: r.accountId, toAccountId: r.type === 'transfer' ? r.toAccountId : '', paymentMethod: r.paymentMethod, description: r.description,
     notes: [r.notes, `Imported from ${r.source}`].filter(Boolean).join(' — '), recurring: false, frequency: '', recurringId: '', receiptUrl: '',
-    importKey: r.importKey, createdAt: now, updatedAt: now,
+    importKey: r.importKey, personId: '', createdAt: now, updatedAt: now,
   }));
 }

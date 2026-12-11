@@ -1,4 +1,4 @@
-import type { Account, Budget, Category, DB, Debt, Goal, IOU, Recurring, Settings, TableName, Transaction } from '../lib/types';
+import type { Account, Budget, Category, DB, Debt, Goal, IOU, Person, Recurring, Settings, TableName, Transaction } from '../lib/types';
 import { defaultSettings } from '../lib/defaults';
 import { round2 } from '../lib/money';
 
@@ -7,7 +7,7 @@ export const BLANK: { [K in TableName]: DB[K][number] } = {
   transactions: {
     id: '', date: '', type: 'expense', amount: 0, categoryId: '', subcategoryId: '', accountId: '', toAccountId: '',
     paymentMethod: 'UPI', description: '', notes: '', recurring: false, frequency: '', recurringId: '', receiptUrl: '',
-    importKey: '', createdAt: '', updatedAt: '',
+    importKey: '', personId: '', createdAt: '', updatedAt: '',
   } as Transaction,
   categories: { id: '', name: '', type: 'expense', parentId: '', nature: 'variable', group: 'other', icon: '', color: '#888888', archived: false, sort: 0 } as Category,
   accounts: { id: '', name: '', type: 'bank', openingBalance: 0, color: '#888888', archived: false, lowBalanceAlert: 0, creditLimit: 0, statementDay: 0, dueDay: 0, minPaymentPct: 5, sort: 0 } as Account,
@@ -15,7 +15,8 @@ export const BLANK: { [K in TableName]: DB[K][number] } = {
   recurring: { id: '', name: '', type: 'expense', amount: 0, categoryId: '', subcategoryId: '', accountId: '', paymentMethod: 'UPI', frequency: 'monthly', nextDue: '', active: true, notes: '' } as Recurring,
   goals: { id: '', name: '', icon: '🎯', target: 0, current: 0, targetDate: '', monthlyContribution: 0, archived: false } as Goal,
   debts: { id: '', name: '', lender: '', totalAmount: 0, outstanding: 0, emi: 0, interestRate: 0, dueDay: 0, remainingPayments: 0, accountId: '', active: true } as Debt,
-  ious: { id: '', person: '', direction: 'lent', amount: 0, repaid: 0, date: '', dueDate: '', note: '', settled: false } as IOU,
+  ious: { id: '', person: '', personId: '', direction: 'lent', amount: 0, repaid: 0, date: '', dueDate: '', note: '', settled: false } as IOU,
+  people: { id: '', name: '', photo: '', phone: '', note: '', createdAt: '' } as Person,
 };
 
 export const TABLES = Object.keys(BLANK) as TableName[];

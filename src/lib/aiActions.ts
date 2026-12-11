@@ -82,7 +82,7 @@ export function aiActionsToReplies(db: DB, actions: AiAction[], now = todayStr()
       if (!amount || !person) { skipped.push('a lend/borrow entry without a name or amount'); continue; }
       const lent = i.direction !== 'borrowed';
       const due = ymd(i.dueDate) && ymd(i.dueDate) >= now ? ymd(i.dueDate) : '';
-      const iou: IOU = { id: uid('io'), person, direction: lent ? 'lent' : 'borrowed', amount, repaid: 0, date: now, dueDate: due, note: text(i.note, 80), settled: false };
+      const iou: IOU = { id: uid('io'), person, personId: '', direction: lent ? 'lent' : 'borrowed', amount, repaid: 0, date: now, dueDate: due, note: text(i.note, 80), settled: false };
       const lines: [string, string][] = [['Who', person], [lent ? 'Owes you' : 'You owe', inr(amount)]];
       if (due) lines.push(['Pay back by', due]);
       if (iou.note) lines.push(['Note', iou.note]);

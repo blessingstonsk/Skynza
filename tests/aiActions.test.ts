@@ -6,7 +6,7 @@ import { aiContext } from '../src/lib/assistant';
 let n = 0;
 const tx = (p: Partial<Transaction>): Transaction => ({
   id: `t${n++}`, date: '2026-12-01', type: 'expense', amount: 0, categoryId: 'misc', subcategoryId: '', accountId: 'acc-bank', toAccountId: '',
-  paymentMethod: 'UPI', description: '', notes: '', recurring: false, frequency: '', recurringId: '', receiptUrl: '', importKey: '', createdAt: '', updatedAt: '', ...p,
+  paymentMethod: 'UPI', description: '', notes: '', recurring: false, frequency: '', recurringId: '', receiptUrl: '', importKey: '', personId: '', createdAt: '', updatedAt: '', ...p,
 });
 const sample = (): DB => ({ ...emptyDB(), transactions: [tx({ type: 'income', amount: 30000, categoryId: 'salary' }), tx({ amount: 400, categoryId: 'food' })] });
 const NOW = '2026-12-11';

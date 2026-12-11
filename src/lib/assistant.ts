@@ -342,7 +342,7 @@ const HELP: BotReply = {
   chips: ['How much money do I have?', 'Spent this month', 'Tips to save'], mood: 'wave',
 };
 
-const NAV: Record<string, string> = { import: 'settings', budget: 'budget', transactions: 'transactions', recurring: 'recurring', goals: 'goals', reports: 'reports', accounts: 'accounts', debt: 'debt', settings: 'settings', dashboard: 'dashboard', lend: 'lend', calendar: 'calendar' };
+const NAV: Record<string, string> = { import: 'settings', budget: 'budget', transactions: 'transactions', recurring: 'recurring', goals: 'goals', reports: 'reports', accounts: 'accounts', debt: 'debt', settings: 'settings', dashboard: 'dashboard', lend: 'lend', people: 'lend', calendar: 'calendar' };
 
 /** Main entry: understand a message and answer it. */
 export function reply(db: DB, raw: string, name = ''): BotReply {

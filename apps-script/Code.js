@@ -18,6 +18,7 @@ var SHEETS = {
   goals: 'Goals',
   debts: 'Debts',
   ious: 'Lend & Borrow',
+  people: 'People',
 };
 var SETTINGS_SHEET = 'Settings';
 

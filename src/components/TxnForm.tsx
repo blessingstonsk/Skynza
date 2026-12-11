@@ -9,6 +9,7 @@ import { validateTxn } from '../data/schema';
 import { balancesById, spendCheck } from '../lib/calc';
 import { nextOccurrence, prettyDate } from '../lib/dates';
 import { uid } from '../lib/defaults';
+import { Avatar } from './Avatar';
 
 export function TxnForm({ txn, onClose }: { txn: Transaction | null; onClose: () => void }) {
   const db = useDB();
@@ -147,6 +148,16 @@ export function TxnForm({ txn, onClose }: { txn: Transaction | null; onClose: ()
             {t.recurring && <Select aria-label="Frequency" value={t.frequency || 'monthly'} onChange={(e) => set({ frequency: e.target.value as Frequency })} options={FREQUENCIES} />}
             {t.recurring && isNew && !t.recurringId && <label className="check"><input type="checkbox" checked={addTemplate} onChange={(e) => setAddTemplate(e.target.checked)} /> Remind me next time</label>}
           </div>
+        )}
+        {t.type !== 'transfer' && db.people.length > 0 && (
+          <Field label="Person (optional)" hint={t.type === 'income' ? 'Who gave you this money?' : 'Who was this for or paid to?'}>
+            <div className="ppl-quick" role="radiogroup" aria-label="Person">
+              <button type="button" role="radio" aria-checked={!t.personId} className={`ppl-chip${!t.personId ? ' on' : ''}`} onClick={() => set({ personId: '' })}>Nobody</button>
+              {db.people.map((p) => (
+                <button key={p.id} type="button" role="radio" aria-checked={t.personId === p.id} className={`ppl-chip${t.personId === p.id ? ' on' : ''}`} onClick={() => set({ personId: p.id })}><Avatar person={p} size={22} />{p.name}</button>
+              ))}
+            </div>
+          </Field>
         )}
         <Field label="Notes (optional)"><textarea rows={2} value={t.notes} onChange={(e) => set({ notes: e.target.value })} maxLength={500} /></Field>
         <Field label="Receipt (optional)">

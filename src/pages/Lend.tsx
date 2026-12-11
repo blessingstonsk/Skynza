@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useDB, useStore } from '../data/store';
-import type { DB, IOU } from '../lib/types';
+import type { DB, IOU, Person } from '../lib/types';
+import { iouIsWith, peopleStats, resolvePerson, type PersonStats } from '../lib/people';
+import { Avatar, photoToDataUrl } from '../components/Avatar';
+import { TxnList } from '../components/TxnList';
+import { useUI } from '../uiContext';
 import { iouLeft, iouMoneyOut, iouSummary, iouTransaction, LOAN_CATS } from '../lib/extras';
 import { balancesById, spendCheck } from '../lib/calc';
 import { methodForAccount } from '../components/pickers';
@@ -15,9 +19,14 @@ export default function Lend() {
   const [edit, setEdit] = useState<IOU | null>(null);
   const [pay, setPay] = useState<IOU | null>(null);
   const [show, setShow] = useState<'open' | 'settled'>('open');
+  const [open, setOpen] = useState<string | null>(null); // person id being viewed
+  const [editP, setEditP] = useState<Person | null>(null);
   const s = useMemo(() => iouSummary(db), [db]);
+  const ppl = useMemo(() => peopleStats(db), [db]);
+  const viewing = open ? ppl.find((x) => x.person.id === open) ?? null : null;
+  const personOf = (o: IOU) => db.people.find((p) => iouIsWith(p, o));
   const settled = db.ious.filter((o) => o.settled || iouLeft(o) <= 0).sort((a, b) => b.date.localeCompare(a.date));
-  const blank = (direction: IOU['direction']): IOU => ({ id: uid('io'), person: '', direction, amount: 0, repaid: 0, date: today(), dueDate: '', note: '', settled: false });
+  const blank = (direction: IOU['direction'], who?: Person): IOU => ({ id: uid('io'), person: who?.name ?? '', personId: who && !who.id.startsWith('name:') ? who.id : '', direction, amount: 0, repaid: 0, date: today(), dueDate: '', note: '', settled: false });
 
   const row = (o: IOU) => {
     const left = iouLeft(o);
@@ -25,7 +34,7 @@ export default function Lend() {
     const lent = o.direction === 'lent';
     return (
       <li key={o.id} className={cx('rec-row iou-row', o.settled && 'archived')}>
-        <span className={cx('iou-av', lent ? 'lent' : 'borrowed')} aria-hidden>{o.person.trim().charAt(0).toUpperCase() || '?'}</span>
+        <Avatar person={personOf(o)} name={o.person} size={40} className={cx('iou-ring', lent ? 'lent' : 'borrowed')} />
         <span className="acc-m">
           <b>{o.person}</b>
           <span className="muted small">{lent ? 'Owes you' : 'You owe'} · since {prettyDate(o.date, true)}{o.note ? ` · ${o.note}` : ''}</span>
@@ -58,15 +67,20 @@ export default function Lend() {
         <button className="btn" onClick={() => setEdit(blank('borrowed'))}>＋ I borrowed money</button>
       </div>
 
-      {s.people.length > 1 && (
-        <Card title="By person">
-          <ul className="people">
-            {s.people.map((p) => (
-              <li key={p.person}><span className={cx('iou-av sm', p.net > 0 ? 'lent' : 'borrowed')} aria-hidden>{p.person.charAt(0).toUpperCase()}</span><span className="ell">{p.person}</span><span className="muted small">{p.net > 0 ? 'owes you' : 'you owe'}</span><b className={cx('money', p.net > 0 ? 't-pos' : 't-neg')}>{inr(Math.abs(p.net))}</b></li>
+      <Card title="👥 People" action={<button className="link" onClick={() => setEditP({ id: uid('pp'), name: '', photo: '', phone: '', note: '', createdAt: '' })}>＋ Add person</button>}>
+        {ppl.length === 0 ? <p className="muted small">Add the people you share money with — friends, family, roommates. Give them a photo and see how much you gave and how much you owe, person by person.</p> : (
+          <div className="ppl-grid">
+            {ppl.map((x) => (
+              <button key={x.person.id} type="button" className="ppl-tile" onClick={() => setOpen(x.person.id)}>
+                <Avatar person={x.person} size={54} />
+                <b className="ell">{x.person.name}</b>
+                <span className={cx('small', x.net > 0 ? 't-pos' : x.net < 0 ? 't-neg' : 'muted')}>{x.net > 0 ? `owes you ${inr(x.net)}` : x.net < 0 ? `you owe ${inr(-x.net)}` : 'all square'}</span>
+              </button>
             ))}
-          </ul>
-        </Card>
-      )}
+            <button type="button" className="ppl-tile add" onClick={() => setEditP({ id: uid('pp'), name: '', photo: '', phone: '', note: '', createdAt: '' })}><span className="ppl-plus" aria-hidden>＋</span><b>Add person</b></button>
+          </div>
+        )}
+      </Card>
 
       <Card title={<Segmented size="sm" label="Show" value={show} onChange={setShow} options={[{ value: 'open', label: `Open (${s.open.length})` }, { value: 'settled', label: `Settled (${settled.length})` }]} />}>
         {(show === 'open' ? s.open : settled).length === 0 ? (
@@ -77,6 +91,8 @@ export default function Lend() {
       </Card>
       <p className="muted small">Money you lend, borrow or pay back is recorded in the account you pick (UPI, Cash…), so your Dashboard balances stay right.</p>
 
+      {viewing && !edit && !pay && !editP && <PersonSheet st={viewing} onClose={() => setOpen(null)} onLend={(d) => setEdit(blank(d, viewing.person))} onEdit={() => setEditP(viewing.person)} onPay={setPay} onEditIou={setEdit} onAdded={setOpen} />}
+      {editP && <PersonEditor person={editP} onClose={(id) => { setEditP(null); if (id) setOpen(id); }} />}
       {edit && <IouEditor iou={edit} onClose={() => setEdit(null)} />}
       {pay && <Repay iou={pay} onClose={() => setPay(null)} />}
     </div>
@@ -130,7 +146,7 @@ function useRecordIouMoney() {
     const out = iouMoneyOut(iou, stage);
     const cat = LOAN_CATS[out ? 'out' : 'in'];
     if (!db.categories.some((c) => c.id === cat.id) && !(await save('categories', cat))) return false;
-    return save('transactions', newTxn(iouTransaction(iou, stage, amount, acc.id, methodForAccount(acc), date)));
+    return save('transactions', newTxn({ ...iouTransaction(iou, stage, amount, acc.id, methodForAccount(acc), date), personId: iou.personId }));
   };
 }
 
@@ -201,7 +217,10 @@ function IouEditor({ iou, onClose }: { iou: IOU; onClose: () => void }) {
     if (o.dueDate && o.dueDate < o.date) return setErr('The due date is before the date it was given.');
     const amt = round2(a);
     if (chk && !chk.ok) return setErr(chk.message);
-    const rec = { ...o, person: o.person.trim(), note: o.note.trim(), amount: amt, settled: o.settled || o.repaid >= amt };
+    // Link to People (adding the person the first time their name is used).
+    const { person: who, isNew: newPerson } = resolvePerson(db, o.person);
+    if (newPerson && !(await save('people', who))) return;
+    const rec = { ...o, person: who.name, personId: who.id, note: o.note.trim(), amount: amt, settled: o.settled || o.repaid >= amt };
     if (isNew && acc && !(await record(db, rec, 'start', amt, acc, o.date <= today() ? o.date : today()))) return;
     if (await save('ious', rec)) { toast(isNew && acc ? `Saved · ${db.accounts.find((x) => x.id === acc)?.name} ${startOut ? '−' : '+'}${inr(amt)}` : 'Saved'); onClose(); }
   };
@@ -211,9 +230,16 @@ function IouEditor({ iou, onClose }: { iou: IOU; onClose: () => void }) {
       <form id="iou-form" className="form" onSubmit={submit}>
         <Segmented label="Direction" value={o.direction} onChange={(direction) => setO({ ...o, direction })} options={[{ value: 'lent', label: '🤝 I lent (they owe me)' }, { value: 'borrowed', label: '🙏 I borrowed (I owe)' }]} />
         <div className="grid2">
-          <Field label="Person"><input value={o.person} onChange={(e) => setO({ ...o, person: e.target.value })} autoFocus maxLength={40} list="iou-people" placeholder="e.g. Ravi" /></Field>
+          <Field label="Person"><input value={o.person} onChange={(e) => setO({ ...o, person: e.target.value, personId: '' })} autoFocus={!o.person} maxLength={40} list="iou-people" placeholder="e.g. Ravi" /></Field>
           <Field label="Amount"><AmountInput value={amount} onChange={setAmount} /></Field>
         </div>
+        {db.people.length > 0 && (
+          <div className="ppl-quick" role="group" aria-label="Pick a person">
+            {db.people.slice(0, 12).map((p) => (
+              <button key={p.id} type="button" className={cx('ppl-chip', o.personId === p.id && 'on')} onClick={() => setO({ ...o, person: p.name, personId: p.id })}><Avatar person={p} size={22} />{p.name}</button>
+            ))}
+          </div>
+        )}
         <datalist id="iou-people">{names.map((n) => <option key={n} value={n} />)}</datalist>
         <div className="grid2">
           <Field label="Date"><input type="date" value={o.date} onChange={(e) => setO({ ...o, date: e.target.value })} /></Field>
@@ -226,6 +252,135 @@ function IouEditor({ iou, onClose }: { iou: IOU; onClose: () => void }) {
         )}
         <Field label="Note (optional)"><input value={o.note} onChange={(e) => setO({ ...o, note: e.target.value })} maxLength={80} placeholder="e.g. Movie tickets, trip share" /></Field>
         {!isNew && o.repaid > 0 && <p className="muted small">{inr(o.repaid)} repaid so far.</p>}
+        {err && <div className="note bad" role="alert">{err}</div>}
+      </form>
+      {confirm.node}
+    </Modal>
+  );
+}
+
+/** One person: photo, totals, what you can do with them, and everything you've done with them. */
+function PersonSheet({ st, onClose, onLend, onEdit, onPay, onEditIou, onAdded }: { st: PersonStats; onClose: () => void; onAdded: (id: string) => void; onLend: (d: IOU['direction']) => void; onEdit: () => void; onPay: (o: IOU) => void; onEditIou: (o: IOU) => void }) {
+  const db = useDB();
+  const { save, toast } = useStore();
+  const { openTxn } = useUI();
+  const p = st.person;
+  const addToPeople = async () => {
+    const who: Person = { ...p, id: uid('pp'), createdAt: new Date().toISOString() };
+    if (await save('people', who) && await save('ious', st.ious.map((o) => ({ ...o, personId: who.id })))) { toast(`${who.name} added to People`); onAdded(who.id); }
+  };
+  return (
+    <Modal open onClose={onClose} title={p.name} wide
+      footer={<><span className="spacer" /><button className="btn" onClick={onClose}>Close</button></>}>
+      <div className="ppl-head">
+        <Avatar person={p} size={84} className="ppl-big" />
+        <div>
+          <div className={cx('big', st.net > 0 ? 't-pos' : st.net < 0 ? 't-neg' : '')}>{st.net > 0 ? `Owes you ${inr(st.net)}` : st.net < 0 ? `You owe ${inr(-st.net)}` : 'All square 🤝'}</div>
+          {p.phone && <div className="small"><a href={`tel:${p.phone}`}>📞 {p.phone}</a></div>}
+          {p.note && <div className="muted small">{p.note}</div>}
+          <div className="row gap wrap" style={{ marginTop: 8 }}>
+            {st.saved ? <button type="button" className="btn sm ghost" onClick={onEdit}>✎ Edit · photo</button> : <button type="button" className="btn sm primary" onClick={addToPeople}>＋ Add to People</button>}
+          </div>
+        </div>
+      </div>
+      <div className="kpis ppl-kpis">
+        <Stat label="You gave" value={<Money v={st.gave} />} icon="↗" />
+        <Stat label="You received" value={<Money v={st.received} />} icon="↙" tone="pos" />
+        <Stat label="Owes you" value={<Money v={st.owesYou} />} tone={st.owesYou > 0 ? 'pos' : ''} />
+        <Stat label="You owe" value={<Money v={st.youOwe} />} tone={st.youOwe > 0 ? 'neg' : ''} />
+      </div>
+      <div className="row gap wrap">
+        <button type="button" className="btn primary sm" onClick={() => onLend('lent')}>＋ I lent {p.name.split(' ')[0]}</button>
+        <button type="button" className="btn sm" onClick={() => onLend('borrowed')}>＋ I borrowed</button>
+        {st.saved && <button type="button" className="btn sm ghost" onClick={() => { onClose(); openTxn({ type: 'expense', personId: p.id, description: `For ${p.name}` }); }}>＋ Spent on / gave {p.name.split(' ')[0]}</button>}
+      </div>
+      {st.ious.length > 0 && (
+        <>
+          <h3 className="ppl-h3">Lend &amp; Borrow</h3>
+          <ul className="acc-list">
+            {st.ious.map((o) => {
+              const left = iouLeft(o);
+              return (
+                <li key={o.id} className="rec-row">
+                  <span className="acc-m"><b>{o.direction === 'lent' ? `You lent ${inr(o.amount)}` : `You borrowed ${inr(o.amount)}`}</b><span className="muted small">{prettyDate(o.date, true)}{o.note ? ` · ${o.note}` : ''}{o.repaid > 0 ? ` · ${inr(o.repaid)} paid back` : ''}</span></span>
+                  <span className="rec-due">{o.settled || left <= 0 ? <span className="muted small">Settled ✓</span> : <Money v={left} className={o.direction === 'lent' ? 't-pos' : 't-neg'} />}</span>
+                  <span className="acc-x">
+                    {!o.settled && left > 0 && <button type="button" className="btn sm" onClick={() => onPay(o)}>{o.direction === 'lent' ? 'Got paid' : 'Paid back'}</button>}
+                    <button type="button" className="btn sm ghost" onClick={() => onEditIou(o)}>Edit</button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      {st.txns.length > 0 && (
+        <>
+          <h3 className="ppl-h3">Transactions</h3>
+          <TxnList db={db} txns={st.txns} onEdit={(t) => { onClose(); openTxn(t); }} limit={20} />
+        </>
+      )}
+      {!st.ious.length && !st.txns.length && <p className="muted small">Nothing with {p.name} yet.</p>}
+    </Modal>
+  );
+}
+
+/** Add / edit a person, including their photo. */
+function PersonEditor({ person, onClose }: { person: Person; onClose: (openId?: string) => void }) {
+  const db = useDB();
+  const { save, remove, toast } = useStore();
+  const confirm = useConfirm();
+  const isNew = !db.people.some((p) => p.id === person.id);
+  const [p, setP] = useState(person);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pick = async (f?: File) => {
+    if (!f) return;
+    setErr('');
+    try { setP({ ...p, photo: await photoToDataUrl(f) }); } catch (e) { setErr((e as Error).message); }
+  };
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = p.name.trim().replace(/\s+/g, ' ');
+    if (!name) return setErr('Type their name.');
+    const clash = db.people.find((x) => x.id !== p.id && x.name.trim().toLowerCase() === name.toLowerCase());
+    if (clash) return setErr(`${clash.name} is already in People.`);
+    setBusy(true);
+    const rec = { ...p, name, phone: p.phone.trim(), note: p.note.trim(), createdAt: p.createdAt || new Date().toISOString() };
+    const oldName = person.name;
+    let ok = await save('people', rec);
+    // Link Lend & Borrow entries written with this name (and keep names in step after a rename).
+    const linked = db.ious.filter((o) => o.personId === rec.id || (!o.personId && o.person.trim().toLowerCase() === (isNew ? name : oldName).trim().toLowerCase()));
+    if (ok && linked.length) ok = await save('ious', linked.map((o) => ({ ...o, personId: rec.id, person: name })));
+    setBusy(false);
+    if (ok) { toast(isNew ? `${name} added` : 'Saved'); onClose(rec.id); }
+  };
+  const del = async () => {
+    if (!(await confirm.ask({ title: `Remove ${p.name}?`, body: <p>They're removed from People. Their Lend &amp; Borrow entries and transactions stay (with their name).</p>, confirm: 'Remove' }))) return;
+    const ious = db.ious.filter((o) => o.personId === p.id).map((o) => ({ ...o, personId: '' }));
+    const txns = db.transactions.filter((t) => t.personId === p.id).map((t) => ({ ...t, personId: '' }));
+    if (ious.length) await save('ious', ious);
+    if (txns.length) await save('transactions', txns);
+    await remove('people', p.id, `${p.name} removed`);
+    onClose();
+  };
+  return (
+    <Modal open onClose={() => onClose(isNew ? undefined : person.id)} title={isNew ? 'Add a person' : `Edit ${person.name}`}
+      footer={<>{!isNew && <button className="btn ghost danger-t" onClick={del}>Remove</button>}<span className="spacer" /><button className="btn" onClick={() => onClose(isNew ? undefined : person.id)}>Cancel</button><button className="btn primary" type="submit" form="person-form" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>}>
+      <form id="person-form" className="form" onSubmit={submit}>
+        <div className="ppl-photo">
+          <Avatar person={{ name: p.name || '?', photo: p.photo }} size={96} className="ppl-big" />
+          <div className="stack">
+            <label className="btn sm">📷 {p.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
+            {p.photo && <button type="button" className="btn sm ghost" onClick={() => setP({ ...p, photo: '' })}>Remove photo</button>}
+            <span className="muted small">Saved small inside your Google Sheet.</span>
+          </div>
+        </div>
+        <Field label="Name"><input value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} autoFocus={isNew} maxLength={40} placeholder="e.g. Ravi" /></Field>
+        <div className="grid2">
+          <Field label="Phone (optional)"><input type="tel" value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value })} maxLength={20} /></Field>
+          <Field label="Note (optional)"><input value={p.note} onChange={(e) => setP({ ...p, note: e.target.value })} maxLength={60} placeholder="e.g. Roommate" /></Field>
+        </div>
         {err && <div className="note bad" role="alert">{err}</div>}
       </form>
       {confirm.node}

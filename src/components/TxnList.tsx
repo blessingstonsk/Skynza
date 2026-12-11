@@ -4,6 +4,7 @@ import { indexDB } from '../lib/calc';
 import { prettyDate } from '../lib/dates';
 import { fromP, inr, toP } from '../lib/money';
 import { cx } from './ui';
+import { Avatar } from './Avatar';
 
 /** Transactions grouped by day with day totals — the same "one block per day" idea as the old sheet. */
 export function TxnList({ db, txns, onEdit, selectable, selected, onSelect, limit, highlight }: {
@@ -64,6 +65,7 @@ export function TxnList({ db, txns, onEdit, selectable, selected, onSelect, limi
                         <span className="txrow-d ell">{t.description || sub?.name || cat?.name || (t.type === 'transfer' ? 'Transfer' : 'Untitled')}</span>
                         <span className="txrow-s ell">
                           {t.type === 'transfer' ? `${acc?.name ?? '?'} → ${to?.name ?? '?'}` : `${cat?.name ?? 'Uncategorised'}${sub ? ` › ${sub.name}` : ''} · ${acc?.name ?? ''}${t.paymentMethod && acc?.type !== 'cash' ? ` · ${t.paymentMethod}` : ''}`}
+                          {t.personId && (() => { const p = db.people.find((x) => x.id === t.personId); return p ? <span className="tag tag-person"><Avatar person={p} size={14} />{p.name}</span> : null; })()}
                           {(t.recurring || t.recurringId) && <span className="tag">↻</span>}
                           {t.receiptUrl && <span className="tag" title="Receipt attached">📎</span>}
                         </span>

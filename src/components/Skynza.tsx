@@ -5,6 +5,7 @@ import type { Page } from '../uiContext';
 import { aiContext, describeDraft, nudge, opening, planAnswer, reply, type BotReply, type Mood } from '../lib/assistant';
 import { uid } from '../lib/defaults';
 import { aiActionsToReplies } from '../lib/aiActions';
+import { resolvePerson } from '../lib/people';
 import { balancesById } from '../lib/calc';
 import { inr } from '../lib/money';
 import { prettyDate } from '../lib/dates';
@@ -261,7 +262,11 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
 
   const applyAct = async (m: Msg) => {
     const a = m.act!;
-    const ok = a.kind === 'iou' ? await save('ious', a.iou!) : await save('goals', a.goal!);
+    let ok: boolean;
+    if (a.kind === 'iou') {
+      const { person, isNew } = resolvePerson(dbRef.current, a.iou!.person);
+      ok = (!isNew || await save('people', person)) && await save('ious', { ...a.iou!, person: person.name, personId: person.id });
+    } else ok = await save('goals', a.goal!);
     setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, actState: ok ? 'done' : 'open' } : x)));
     if (ok) say({ text: a.kind === 'iou' ? `Saved in Lend & Borrow ✅ I'll remind you${a.iou!.dueDate ? ' when it\'s due' : ''}.` : `Goal created ✅ Add money to it from the Goals page whenever you save.`, mood: 'party', chips: [a.kind === 'iou' ? 'Open Lend & Borrow' : 'Open Goals'] });
   };

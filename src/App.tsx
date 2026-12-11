@@ -31,7 +31,7 @@ const NAV: { id: Page; label: string; icon: string }[] = [
   { id: 'recurring', label: 'Recurring', icon: '↻' },
   { id: 'goals', label: 'Goals', icon: '◎' },
   { id: 'debt', label: 'Debt', icon: '⊖' },
-  { id: 'lend', label: 'Lend & Borrow', icon: '⇄' },
+  { id: 'lend', label: 'People & Lend', icon: '☺' },
   { id: 'reports', label: 'Reports', icon: '▤' },
   { id: 'settings', label: 'Settings', icon: '⚙' },
 ];

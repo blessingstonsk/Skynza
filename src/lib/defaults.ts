@@ -95,6 +95,7 @@ export function emptyDB(): DB {
     goals: [],
     debts: [],
     ious: [],
+    people: [],
     settings: defaultSettings(),
   };
 }

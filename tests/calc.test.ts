@@ -8,7 +8,7 @@ import { fromP } from '../src/lib/money';
 let n = 0;
 const tx = (p: Partial<Transaction>): Transaction => ({
   id: `t${n++}`, date: '2026-09-01', type: 'expense', amount: 0, categoryId: 'misc', subcategoryId: '', accountId: 'acc-bank', toAccountId: '',
-  paymentMethod: 'UPI', description: '', notes: '', recurring: false, frequency: '', recurringId: '', receiptUrl: '', importKey: '', createdAt: '', updatedAt: '', ...p,
+  paymentMethod: 'UPI', description: '', notes: '', recurring: false, frequency: '', recurringId: '', receiptUrl: '', importKey: '', personId: '', createdAt: '', updatedAt: '', ...p,
 });
 
 function sample(): DB {
