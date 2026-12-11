@@ -107,6 +107,19 @@ export interface Debt {
   active: boolean;
 }
 
+/** Money lent to / borrowed from a person (Lend & Borrow tracker). */
+export interface IOU {
+  id: string;
+  person: string;
+  direction: 'lent' | 'borrowed'; // lent = they owe you; borrowed = you owe them
+  amount: number;
+  repaid: number; // paid back so far
+  date: string; // YYYY-MM-DD
+  dueDate: string; // '' = no due date
+  note: string;
+  settled: boolean;
+}
+
 export interface Settings {
   monthlySavingsTarget: number;
   monthlyBudget: number; // 0 = use sum of category budgets
@@ -138,6 +151,7 @@ export interface DB {
   recurring: Recurring[];
   goals: Goal[];
   debts: Debt[];
+  ious: IOU[];
   settings: Settings;
 }
 

@@ -76,6 +76,7 @@ export function exportAllXLSX(db: DB) {
     Recurring: db.recurring.map((r) => ({ Name: r.name, Type: r.type, Amount: r.amount, Category: idx.cat.get(r.categoryId)?.name, Frequency: r.frequency, 'Next Due': r.nextDue, Active: r.active ? 'Yes' : 'No' })),
     Goals: db.goals.map((g) => ({ Name: g.name, Target: g.target, Current: g.current, 'Target Date': g.targetDate, 'Monthly Contribution': g.monthlyContribution })),
     Debts: db.debts.map((d) => ({ Name: d.name, Lender: d.lender, Total: d.totalAmount, Outstanding: d.outstanding, EMI: d.emi, 'Interest %': d.interestRate, 'Due Day': d.dueDay, 'Remaining EMIs': d.remainingPayments })),
+    'Lend & Borrow': db.ious.map((o) => ({ Person: o.person, Type: o.direction === 'lent' ? 'Lent (they owe me)' : 'Borrowed (I owe)', Amount: o.amount, Repaid: o.repaid, Left: Math.max(0, o.amount - o.repaid), Date: o.date, 'Due Date': o.dueDate, Settled: o.settled ? 'Yes' : 'No', Note: o.note })),
   });
 }
 

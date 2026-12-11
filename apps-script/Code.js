@@ -17,6 +17,7 @@ var SHEETS = {
   recurring: 'Recurring',
   goals: 'Goals',
   debts: 'Debts',
+  ious: 'Lend & Borrow',
 };
 var SETTINGS_SHEET = 'Settings';
 
@@ -79,7 +80,7 @@ function ensureSheet_(sheetName, records) {
     var sample = records[0] || {};
     missing.forEach(function (k, i) {
       if (typeof sample[k] === 'string') sh.getRange(2, start + i, sh.getMaxRows() - 1, 1).setNumberFormat('@');
-      else if (typeof sample[k] === 'number' && /amount|balance|target|current|emi|outstanding|limit|contribution/i.test(k))
+      else if (typeof sample[k] === 'number' && /amount|balance|target|current|emi|outstanding|limit|contribution|repaid/i.test(k))
         sh.getRange(2, start + i, sh.getMaxRows() - 1, 1).setNumberFormat('#,##,##0.00');
     });
     headers = headers.concat(missing);

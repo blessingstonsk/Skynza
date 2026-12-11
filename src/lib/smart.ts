@@ -247,6 +247,16 @@ export function alerts(db: DB, now = todayStr()): Alert[] {
     if (pm.income > 0 && pm.savings < st.monthlySavingsTarget)
       out.push({ id: 'sv-prev', level: 'info', title: `Missed savings target in ${monthLabel(shiftYm(m, -1))}`, detail: `Saved ${inr(pm.savings)} of ${inr(st.monthlySavingsTarget)}`, page: 'reports' });
   }
+  if (st.alertBills) {
+    for (const o of db.ious) {
+      const left = o.amount - o.repaid;
+      if (o.settled || left <= 0 || !o.dueDate || o.dueDate > addDays(now, 2)) continue;
+      const late = o.dueDate < now;
+      const when = late ? `was due ${prettyDate(o.dueDate)}` : o.dueDate === now ? 'due today' : `due ${prettyDate(o.dueDate)}`;
+      out.push({ id: `iou-${o.id}`, level: late && o.direction === 'borrowed' ? 'bad' : 'warn', page: 'lend',
+        title: o.direction === 'lent' ? `${o.person} owes you ${inr(left)}` : `Pay ${o.person} back ${inr(left)}`, detail: `${o.note ? o.note + ' · ' : ''}${when}` });
+    }
+  }
   const rank = { bad: 0, warn: 1, info: 2 } as const;
   return out.sort((a, b) => rank[a.level] - rank[b.level]);
 }

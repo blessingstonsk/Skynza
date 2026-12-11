@@ -18,16 +18,20 @@ import RecurringPage from './pages/Recurring';
 import Goals from './pages/Goals';
 import DebtPage from './pages/Debt';
 import Reports from './pages/Reports';
+import Calendar from './pages/Calendar';
+import Lend from './pages/Lend';
 import SettingsPage from './pages/Settings';
 
 const NAV: { id: Page; label: string; icon: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: '◉' },
   { id: 'transactions', label: 'Transactions', icon: '☰' },
+  { id: 'calendar', label: 'Calendar', icon: '▦' },
   { id: 'budget', label: 'Budget', icon: '◔' },
   { id: 'accounts', label: 'Accounts', icon: '▣' },
   { id: 'recurring', label: 'Recurring', icon: '↻' },
   { id: 'goals', label: 'Goals', icon: '◎' },
   { id: 'debt', label: 'Debt', icon: '⊖' },
+  { id: 'lend', label: 'Lend & Borrow', icon: '⇄' },
   { id: 'reports', label: 'Reports', icon: '▤' },
   { id: 'settings', label: 'Settings', icon: '⚙' },
 ];
@@ -99,7 +103,7 @@ function Shell() {
   };
 
   const title = NAV.find((n) => n.id === page)!.label;
-  const monthScoped = ['dashboard', 'budget', 'reports', 'transactions'].includes(page);
+  const monthScoped = ['dashboard', 'budget', 'reports', 'transactions', 'calendar'].includes(page);
 
   return (
     <UICtx.Provider value={ui}>
@@ -202,6 +206,8 @@ function PageView({ page }: { page: Page }): ReactNode {
     case 'recurring': return <RecurringPage />;
     case 'goals': return <Goals />;
     case 'debt': return <DebtPage />;
+    case 'lend': return <Lend />;
+    case 'calendar': return <Calendar />;
     case 'reports': return <Reports />;
     case 'settings': return <SettingsPage />;
     default: return <Dashboard />;

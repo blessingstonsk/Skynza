@@ -3,6 +3,7 @@ import { useDB, useStore } from '../data/store';
 import type { Recurring } from '../lib/types';
 import { indexDB, upcoming } from '../lib/calc';
 import { monthlyEquivalent } from '../lib/smart';
+import { findSubscriptions } from '../lib/extras';
 import { inr, parseAmount, round2 } from '../lib/money';
 import { prettyDate, today, daysBetween } from '../lib/dates';
 import { AmountInput, Card, Empty, Field, Modal, Money, Segmented, Select, Stat, Toggle, useConfirm, cx } from '../components/ui';
@@ -18,6 +19,9 @@ export default function RecurringPage() {
   const [edit, setEdit] = useState<Recurring | null>(null);
   const [paying, setPaying] = useState<Recurring | null>(null);
   const up = useMemo(() => upcoming(db, 30), [db]);
+  const [hidden, setHidden] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('skynza-subs-hidden') || '[]'); } catch { return []; } });
+  const found = useMemo(() => findSubscriptions(db).filter((f) => !hidden.includes(f.key)), [db, hidden]);
+  const hide = (k: string) => { const n = [...hidden, k]; setHidden(n); try { localStorage.setItem('skynza-subs-hidden', JSON.stringify(n)); } catch { /* private mode */ } };
   const active = db.recurring.filter((r) => r.active).sort((a, b) => a.nextDue.localeCompare(b.nextDue));
   const inactive = db.recurring.filter((r) => !r.active);
   const monthlyOut = active.filter((r) => r.type === 'expense').reduce((a, r) => a + monthlyEquivalent(r.amount, r.frequency), 0);
@@ -59,6 +63,24 @@ export default function RecurringPage() {
           <button key={n} className="chip" onClick={() => setEdit(blank({ name: n, categoryId: db.categories.some((x) => x.id === c) ? c : '', subcategoryId: s }))}>＋ {n}</button>
         ))}
       </div>
+      {found.length > 0 && (
+        <Card title="🔎 Found repeat payments" className="subs-found">
+          <p className="muted small">These look like monthly bills or subscriptions you pay but haven't set up here. Track them to get reminders and see them in your forecast.</p>
+          <ul className="acc-list">
+            {found.map((f) => (
+              <li key={f.key} className="rec-row">
+                <span className="acc-i" aria-hidden>{idx.cat.get(f.categoryId)?.icon ?? '🔁'}</span>
+                <span className="acc-m"><b>{f.name}</b><span className="muted small">Paid {f.times} months in a row · last {prettyDate(f.lastDate)} · next around {prettyDate(f.nextDue)}</span></span>
+                <span className="rec-due"><Money v={f.amount} /><span className="muted small">/ month</span></span>
+                <span className="acc-x">
+                  <button className="btn sm primary" onClick={() => setEdit(blank({ name: f.name, amount: f.amount, categoryId: f.categoryId, subcategoryId: f.subcategoryId, accountId: f.accountId, paymentMethod: f.paymentMethod, nextDue: f.nextDue }))}>Track it</button>
+                  <button className="btn sm ghost" onClick={() => hide(f.key)}>Not a bill</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <Card title="Active">
         {active.length === 0 ? <Empty icon="↻" title="No recurring payments yet">Add rent, EMIs, subscriptions, recharge and family transfers. They'll show up on the dashboard before they're due.</Empty> : <ul className="acc-list">{active.map(row)}</ul>}
       </Card>

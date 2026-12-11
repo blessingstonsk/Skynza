@@ -6,6 +6,7 @@ import { insights, alerts as computeAlerts } from '../lib/smart';
 import { Card, Empty, Money, Progress, Stat, cx } from '../components/ui';
 import { CategoryDonut, SpendBars, TrendChart } from '../components/charts';
 import { TxnList } from '../components/TxnList';
+import { iouSummary, noSpend } from '../lib/extras';
 import { inr, pctStr } from '../lib/money';
 import { currentYm, monthEnd, monthLabel, monthStart, prettyDate, today } from '../lib/dates';
 
@@ -217,6 +218,37 @@ export default function Dashboard() {
           )}
         </Card>
       </div>
+      <Extras />
+    </div>
+  );
+}
+
+/** No-spend streak + Lend & Borrow at a glance. */
+function Extras() {
+  const db = useDB();
+  const { go } = useUI();
+  const ns = useMemo(() => noSpend(db), [db]);
+  const io = useMemo(() => iouSummary(db), [db]);
+  return (
+    <div className="grid-dash">
+      <Card title="🔥 No-spend streak" action={<button className="link" onClick={() => go('calendar')}>Calendar</button>}>
+        <div className="streak">
+          <div className="streak-flame" aria-hidden data-on={ns.current > 0}>{ns.current}</div>
+          <div>
+            <p><b>{ns.current > 0 ? `${ns.current} day${ns.current === 1 ? '' : 's'} with no optional spending` : ns.spentToday ? 'Streak resets today — try again tomorrow' : 'Start a no-spend streak today'}</b></p>
+            <p className="muted small">{ns.thisMonth} no-spend day{ns.thisMonth === 1 ? '' : 's'} this month · best streak {ns.best}</p>
+          </div>
+        </div>
+      </Card>
+      <Card title="🤝 Lend & Borrow" action={<button className="link" onClick={() => go('lend')}>Open</button>}>
+        {io.open.length === 0 ? <p className="muted small">Nobody owes anybody. <button className="link" onClick={() => go('lend')}>Note a loan</button> to a friend so you don't forget.</p> : (
+          <>
+            <div className="row between"><span>Others owe you</span><b className="money t-pos">{inr(io.owedToMe)}</b></div>
+            <div className="row between"><span>You owe</span><b className="money t-neg">{inr(io.iOwe)}</b></div>
+            {io.overdue.length > 0 && <p className="note warn small">{io.overdue.length} overdue — {io.overdue.slice(0, 2).map((o) => o.person).join(', ')}</p>}
+          </>
+        )}
+      </Card>
     </div>
   );
 }

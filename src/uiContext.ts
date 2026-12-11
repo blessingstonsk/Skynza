@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Transaction } from './lib/types';
 
-export type Page = 'dashboard' | 'transactions' | 'budget' | 'accounts' | 'recurring' | 'goals' | 'debt' | 'reports' | 'settings';
+export type Page = 'dashboard' | 'transactions' | 'budget' | 'accounts' | 'recurring' | 'goals' | 'debt' | 'lend' | 'calendar' | 'reports' | 'settings';
 
 export interface UI {
   month: string;

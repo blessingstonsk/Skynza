@@ -12,6 +12,7 @@ import {
   type SpendCheck,
 } from './calc';
 import { insights, parseQuick, suggestCategory } from './smart';
+import { findSubscriptions, iouSummary, noSpend } from './extras';
 
 export type Mood = 'happy' | 'think' | 'worry' | 'party' | 'wave';
 
@@ -290,12 +291,41 @@ function recentAnswer(db: DB): BotReply {
   return { text: `Your latest:\n${r.map(fmt).join('\n')}`, chips: ['Open Transactions', 'Spent today'], mood: 'think' };
 }
 
+function oweAnswer(db: DB, q: string): BotReply {
+  const io = iouSummary(db);
+  if (parseQuick(q).amount && /\b(lent|lend|gave|borrowed|borrow|took)\b/.test(q))
+    return { text: `I'll open **Lend & Borrow** so you can note it with the person's name and a pay-back date. I'll remind you when it's due. 🤝`, go: 'lend', mood: 'happy' };
+  if (!io.open.length) return { text: `Nobody owes you anything, and you don't owe anyone. All square! 🤝`, chips: ['Open Lend & Borrow'], mood: 'party' };
+  const who = q.match(/\b(?:does|did|is)\s+([a-z]+)\b/)?.[1];
+  const person = who && io.people.find((p) => p.person.toLowerCase().startsWith(who));
+  if (person) return { text: person.net > 0 ? `**${person.person}** owes you **${inr(person.net)}**.` : `You owe **${person.person}** **${inr(-person.net)}**.`, chips: ['Open Lend & Borrow'], mood: 'think' };
+  const lines = io.people.slice(0, 6).map((p) => `• ${p.person} — ${p.net > 0 ? `owes you ${inr(p.net)}` : `you owe ${inr(-p.net)}`}`);
+  const od = io.overdue.length ? `\n⏰ ${io.overdue.length} past the pay-back date.` : '';
+  return { text: `Others owe you **${inr(io.owedToMe)}**; you owe **${inr(io.iOwe)}**.\n${lines.join('\n')}${od}`, chips: ['Open Lend & Borrow'], mood: io.overdue.length ? 'worry' : 'think' };
+}
+
+function streakAnswer(db: DB): BotReply {
+  const ns = noSpend(db);
+  if (ns.current >= 3) return { text: `🔥 **${ns.current} no-spend days** in a row! Your best is ${ns.best}. Keep it going!`, chips: ['Open Calendar'], mood: 'party' };
+  if (ns.current > 0) return { text: `🔥 You're on a **${ns.current}-day** no-spend streak (best ${ns.best}). ${ns.thisMonth} no-spend days this month so far.`, chips: ['Open Calendar'], mood: 'happy' };
+  return { text: `No streak right now${ns.spentToday ? ' — you spent on something optional today' : ''}. A no-spend day means no snacks, shopping or outings (bills don't count). ${ns.thisMonth} so far this month, best streak ${ns.best}. Try for tomorrow?`, chips: ['Open Calendar', 'Tips to save'], mood: 'think' };
+}
+
+function subsAnswer(db: DB): BotReply {
+  const found = findSubscriptions(db);
+  const subs = db.recurring.filter((r) => r.active && r.type === 'expense');
+  const total = fromP(subs.reduce((a, r) => a + toP(r.frequency === 'yearly' ? r.amount / 12 : r.frequency === 'quarterly' ? r.amount / 3 : r.frequency === 'weekly' ? (r.amount * 52) / 12 : r.amount), 0));
+  const tracked = subs.length ? `You track ${subs.length} regular payment${subs.length === 1 ? '' : 's'} (about **${inr(total)}/month**).` : `You haven't set up any regular payments yet.`;
+  if (!found.length) return { text: `${tracked} I didn't spot any untracked repeat payments.`, chips: ['Any bills due?', 'Open Recurring'], mood: 'think' };
+  return { text: `${tracked}\nI also found ${found.length} that look like monthly bills you haven't tracked:\n${found.slice(0, 5).map((f) => `• ${f.name} — ${inr(f.amount)}/month`).join('\n')}`, chips: ['Open Recurring'], mood: 'think' };
+}
+
 const HELP: BotReply = {
-  text: `I'm **Skynza**, your money buddy. You can ask me things like:\n• "How much money do I have?"\n• "How much did I spend on food this month?"\n• "Can I afford 2000?"\n• "How long will my money last?"\n• "Any bills due?"\n…or just tell me what you spent: **"spent 120 on lunch from cash"** and I'll add it.`,
+  text: `I'm **Skynza**, your money buddy. You can ask me things like:\n• "How much money do I have?"\n• "How much did I spend on food this month?"\n• "Can I afford 2000?"\n• "How long will my money last?"\n• "Any bills due?"\n• "Who owes me money?"\n• "What's my no-spend streak?"\n…or just tell me what you spent: **"spent 120 on lunch from cash"** and I'll add it.`,
   chips: ['How much money do I have?', 'Spent this month', 'Tips to save'], mood: 'wave',
 };
 
-const NAV: Record<string, string> = { budget: 'budget', transactions: 'transactions', recurring: 'recurring', goals: 'goals', reports: 'reports', accounts: 'accounts', debt: 'debt', settings: 'settings', dashboard: 'dashboard' };
+const NAV: Record<string, string> = { budget: 'budget', transactions: 'transactions', recurring: 'recurring', goals: 'goals', reports: 'reports', accounts: 'accounts', debt: 'debt', settings: 'settings', dashboard: 'dashboard', lend: 'lend', calendar: 'calendar' };
 
 /** Main entry: understand a message and answer it. */
 export function reply(db: DB, raw: string, name = ''): BotReply {
@@ -318,6 +348,10 @@ export function reply(db: DB, raw: string, name = ''): BotReply {
     'My budget and I have a great relationship — I ignore it and it judges me silently. 😅',
     'Money talks… mine just says "bye" a lot. 👋💸',
   ]), mood: 'party' };
+
+  if (has(q, /\b(owe|owes|owed|lent|lend|borrowed|borrow|iou|pay me back|paid me back)\b/)) return oweAnswer(db, q);
+  if (has(q, /\b(streak|no[- ]?spend)\b/)) return streakAnswer(db);
+  if (has(q, /\b(subscriptions?|repeat payments?|regular payments?)\b/)) return subsAnswer(db);
 
   // Adding a transaction: "spent 50 on tea", "got 2000 from dad", "lunch 120 cash"
   const amt = parseQuick(raw).amount;
@@ -418,6 +452,8 @@ export function aiContext(db: DB, name: string, now = todayStr()): string {
     st.total ? `Budget: ₹${st.spent} of ₹${st.total} used; ${st.rows.map((r) => `${r.category.name} ${Math.round(r.pct)}%`).join(', ')}.` : 'No budget set.',
     `Upcoming bills (30d): ${upcoming(db, 30).filter((x) => x.type === 'expense').map((x) => `${x.name} ₹${x.amount} on ${x.date}`).join('; ') || 'none'}.`,
     `Goals: ${db.goals.filter((g) => !g.archived).map((g) => `${g.name} ₹${g.current}/₹${g.target}`).join('; ') || 'none'}.`,
+    (() => { const io = iouSummary(db, now); return `Lend & Borrow: others owe ₹${io.owedToMe}, user owes ₹${io.iOwe}${io.people.length ? ` (${io.people.slice(0, 6).map((p) => `${p.person} ${p.net > 0 ? 'owes user' : 'is owed'} ₹${Math.abs(p.net)}`).join('; ')})` : ''}.`; })(),
+    (() => { const ns = noSpend(db, now); return `No-spend streak: ${ns.current} days (best ${ns.best}); ${ns.thisMonth} no-spend days this month.`; })(),
     `Recent transactions:\n${recent.join('\n')}`,
   ].join('\n');
 }

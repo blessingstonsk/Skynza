@@ -94,6 +94,7 @@ export function emptyDB(): DB {
     recurring: [],
     goals: [],
     debts: [],
+    ious: [],
     settings: defaultSettings(),
   };
 }

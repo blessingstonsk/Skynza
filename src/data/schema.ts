@@ -1,4 +1,4 @@
-import type { Account, Budget, Category, DB, Debt, Goal, Recurring, Settings, TableName, Transaction } from '../lib/types';
+import type { Account, Budget, Category, DB, Debt, Goal, IOU, Recurring, Settings, TableName, Transaction } from '../lib/types';
 import { defaultSettings } from '../lib/defaults';
 import { round2 } from '../lib/money';
 
@@ -15,10 +15,11 @@ export const BLANK: { [K in TableName]: DB[K][number] } = {
   recurring: { id: '', name: '', type: 'expense', amount: 0, categoryId: '', subcategoryId: '', accountId: '', paymentMethod: 'UPI', frequency: 'monthly', nextDue: '', active: true, notes: '' } as Recurring,
   goals: { id: '', name: '', icon: '🎯', target: 0, current: 0, targetDate: '', monthlyContribution: 0, archived: false } as Goal,
   debts: { id: '', name: '', lender: '', totalAmount: 0, outstanding: 0, emi: 0, interestRate: 0, dueDay: 0, remainingPayments: 0, accountId: '', active: true } as Debt,
+  ious: { id: '', person: '', direction: 'lent', amount: 0, repaid: 0, date: '', dueDate: '', note: '', settled: false } as IOU,
 };
 
 export const TABLES = Object.keys(BLANK) as TableName[];
-const MONEY = new Set(['amount', 'openingBalance', 'lowBalanceAlert', 'creditLimit', 'target', 'current', 'monthlyContribution', 'totalAmount', 'outstanding', 'emi', 'monthlySavingsTarget', 'monthlyBudget']);
+const MONEY = new Set(['amount', 'openingBalance', 'lowBalanceAlert', 'creditLimit', 'target', 'current', 'monthlyContribution', 'totalAmount', 'outstanding', 'emi', 'repaid', 'monthlySavingsTarget', 'monthlyBudget']);
 
 function toDateStr(v: unknown): string {
   if (v instanceof Date) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
@@ -38,7 +39,7 @@ function coerce(template: Record<string, unknown>, raw: Record<string, unknown>)
       out[k] = Number.isFinite(n) ? (MONEY.has(k) ? round2(n) : n) : t;
     } else if (typeof t === 'boolean') {
       out[k] = v === true || v === 'TRUE' || v === 'true' || v === 1 || v === '1' || v === 'Yes';
-    } else if (k === 'date' || k === 'nextDue' || k === 'targetDate') {
+    } else if (k === 'date' || k === 'nextDue' || k === 'targetDate' || k === 'dueDate') {
       out[k] = toDateStr(v);
     } else if (k === 'month' && v instanceof Date) {
       out[k] = toDateStr(v).slice(0, 7);
