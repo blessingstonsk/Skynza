@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useDB, useStore } from '../data/store';
 import type { DB, IOU, Person } from '../lib/types';
-import { iouIsWith, peopleStats, resolvePerson, type PersonStats } from '../lib/people';
+import { GROUP_ICON, iouIsWith, PEOPLE_GROUPS, peopleStats, resolvePerson, suggestPersonTxns, type PersonStats } from '../lib/people';
 import { Avatar, photoToDataUrl } from '../components/Avatar';
 import { TxnList } from '../components/TxnList';
 import { useUI } from '../uiContext';
@@ -21,8 +21,11 @@ export default function Lend() {
   const [show, setShow] = useState<'open' | 'settled'>('open');
   const [open, setOpen] = useState<string | null>(null); // person id being viewed
   const [editP, setEditP] = useState<Person | null>(null);
+  const [grp, setGrp] = useState('All');
   const s = useMemo(() => iouSummary(db), [db]);
   const ppl = useMemo(() => peopleStats(db), [db]);
+  const groups = ['All', ...PEOPLE_GROUPS.filter((g) => ppl.some((x) => (x.person.group || '') === g))];
+  const shownPpl = grp === 'All' ? ppl : ppl.filter((x) => x.person.group === grp);
   const viewing = open ? ppl.find((x) => x.person.id === open) ?? null : null;
   const personOf = (o: IOU) => db.people.find((p) => iouIsWith(p, o));
   const settled = db.ious.filter((o) => o.settled || iouLeft(o) <= 0).sort((a, b) => b.date.localeCompare(a.date));
@@ -67,18 +70,26 @@ export default function Lend() {
         <button className="btn" onClick={() => setEdit(blank('borrowed'))}>＋ I borrowed money</button>
       </div>
 
-      <Card title="👥 People" action={<button className="link" onClick={() => setEditP({ id: uid('pp'), name: '', photo: '', phone: '', note: '', createdAt: '' })}>＋ Add person</button>}>
+      <Card title="👥 People" action={<button className="link" onClick={() => setEditP({ id: uid('pp'), name: '', fullName: '', group: '', photo: '', phone: '', note: '', createdAt: '' })}>＋ Add person</button>}>
         {ppl.length === 0 ? <p className="muted small">Add the people you share money with — friends, family, roommates. Give them a photo and see how much you gave and how much you owe, person by person.</p> : (
+          <>
+          {groups.length > 2 && (
+            <div className="ppl-quick ppl-groups" role="radiogroup" aria-label="Group">
+              {groups.map((g) => <button key={g} type="button" role="radio" aria-checked={grp === g} className={cx('ppl-chip', grp === g && 'on')} onClick={() => setGrp(g)}>{GROUP_ICON[g] ? `${GROUP_ICON[g]} ` : ''}{g}</button>)}
+            </div>
+          )}
           <div className="ppl-grid">
-            {ppl.map((x) => (
+            {shownPpl.map((x) => (
               <button key={x.person.id} type="button" className="ppl-tile" onClick={() => setOpen(x.person.id)}>
                 <Avatar person={x.person} size={54} />
                 <b className="ell">{x.person.name}</b>
+                {x.person.group && <span className="ppl-grp">{GROUP_ICON[x.person.group] ?? ''} {x.person.group}</span>}
                 <span className={cx('small', x.net > 0 ? 't-pos' : x.net < 0 ? 't-neg' : 'muted')}>{x.net > 0 ? `owes you ${inr(x.net)}` : x.net < 0 ? `you owe ${inr(-x.net)}` : 'all square'}</span>
               </button>
             ))}
-            <button type="button" className="ppl-tile add" onClick={() => setEditP({ id: uid('pp'), name: '', photo: '', phone: '', note: '', createdAt: '' })}><span className="ppl-plus" aria-hidden>＋</span><b>Add person</b></button>
+            <button type="button" className="ppl-tile add" onClick={() => setEditP({ id: uid('pp'), name: '', fullName: '', group: '', photo: '', phone: '', note: '', createdAt: '' })}><span className="ppl-plus" aria-hidden>＋</span><b>Add person</b></button>
           </div>
+          </>
         )}
       </Card>
 
@@ -266,7 +277,7 @@ function PersonSheet({ st, onClose, onLend, onEdit, onPay, onEditIou, onAdded }:
   const { openTxn } = useUI();
   const p = st.person;
   const addToPeople = async () => {
-    const who: Person = { ...p, id: uid('pp'), createdAt: new Date().toISOString() };
+    const who: Person = { ...p, fullName: '', group: '', id: uid('pp'), createdAt: new Date().toISOString() };
     if (await save('people', who) && await save('ious', st.ious.map((o) => ({ ...o, personId: who.id })))) { toast(`${who.name} added to People`); onAdded(who.id); }
   };
   return (
@@ -276,6 +287,7 @@ function PersonSheet({ st, onClose, onLend, onEdit, onPay, onEditIou, onAdded }:
         <Avatar person={p} size={84} className="ppl-big" />
         <div>
           <div className={cx('big', st.net > 0 ? 't-pos' : st.net < 0 ? 't-neg' : '')}>{st.net > 0 ? `Owes you ${inr(st.net)}` : st.net < 0 ? `You owe ${inr(-st.net)}` : 'All square 🤝'}</div>
+          {(p.fullName || p.group) && <div className="muted small">{[p.fullName, p.group && `${GROUP_ICON[p.group] ?? ''} ${p.group}`].filter(Boolean).join(' · ')}</div>}
           {p.phone && <div className="small"><a href={`tel:${p.phone}`}>📞 {p.phone}</a></div>}
           {p.note && <div className="muted small">{p.note}</div>}
           <div className="row gap wrap" style={{ marginTop: 8 }}>
@@ -294,6 +306,7 @@ function PersonSheet({ st, onClose, onLend, onEdit, onPay, onEditIou, onAdded }:
         <button type="button" className="btn sm" onClick={() => onLend('borrowed')}>＋ I borrowed</button>
         {st.saved && <button type="button" className="btn sm ghost" onClick={() => { onClose(); openTxn({ type: 'expense', personId: p.id, description: `For ${p.name}` }); }}>＋ Spent on / gave {p.name.split(' ')[0]}</button>}
       </div>
+      {st.saved && <FoundTxns person={p} />}
       {st.ious.length > 0 && (
         <>
           <h3 className="ppl-h3">Lend &amp; Borrow</h3>
@@ -343,10 +356,10 @@ function PersonEditor({ person, onClose }: { person: Person; onClose: (openId?: 
     e.preventDefault();
     const name = p.name.trim().replace(/\s+/g, ' ');
     if (!name) return setErr('Type their name.');
-    const clash = db.people.find((x) => x.id !== p.id && x.name.trim().toLowerCase() === name.toLowerCase());
+    const clash = db.people.find((x) => x.id !== p.id && [x.name, x.fullName].some((n) => n && n.trim().toLowerCase() === name.toLowerCase()));
     if (clash) return setErr(`${clash.name} is already in People.`);
     setBusy(true);
-    const rec = { ...p, name, phone: p.phone.trim(), note: p.note.trim(), createdAt: p.createdAt || new Date().toISOString() };
+    const rec = { ...p, name, fullName: (p.fullName ?? '').trim().replace(/\s+/g, ' '), group: p.group ?? '', phone: p.phone.trim(), note: p.note.trim(), createdAt: p.createdAt || new Date().toISOString() };
     const oldName = person.name;
     let ok = await save('people', rec);
     // Link Lend & Borrow entries written with this name (and keep names in step after a rename).
@@ -376,7 +389,15 @@ function PersonEditor({ person, onClose }: { person: Person; onClose: (openId?: 
             <span className="muted small">Saved small inside your Google Sheet.</span>
           </div>
         </div>
-        <Field label="Name"><input value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} autoFocus={isNew} maxLength={40} placeholder="e.g. Ravi" /></Field>
+        <div className="grid2">
+          <Field label="Name" hint="What you call them"><input value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} autoFocus={isNew} maxLength={40} placeholder="e.g. Appa" /></Field>
+          <Field label="Full name (optional)" hint="As in bank statements — helps find past payments"><input value={p.fullName} onChange={(e) => setP({ ...p, fullName: e.target.value })} maxLength={60} placeholder="e.g. Manickaraj A" /></Field>
+        </div>
+        <Field label="Group">
+          <div className="ppl-quick" role="radiogroup" aria-label="Group">
+            {PEOPLE_GROUPS.map((g) => <button key={g} type="button" role="radio" aria-checked={p.group === g} className={cx('ppl-chip', p.group === g && 'on')} onClick={() => setP({ ...p, group: p.group === g ? '' : g })}>{GROUP_ICON[g]} {g}</button>)}
+          </div>
+        </Field>
         <div className="grid2">
           <Field label="Phone (optional)"><input type="tel" value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value })} maxLength={20} /></Field>
           <Field label="Note (optional)"><input value={p.note} onChange={(e) => setP({ ...p, note: e.target.value })} maxLength={60} placeholder="e.g. Roommate" /></Field>
@@ -385,5 +406,42 @@ function PersonEditor({ person, onClose }: { person: Person; onClose: (openId?: 
       </form>
       {confirm.node}
     </Modal>
+  );
+}
+
+/** Past transactions that mention this person, ready to be linked to their profile in one tap. */
+function FoundTxns({ person }: { person: Person }) {
+  const db = useDB();
+  const { save, toast } = useStore();
+  const found = useMemo(() => suggestPersonTxns(db, person), [db, person]);
+  const [skip, setSkip] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  if (!found.length) return null;
+  const picked = found.filter((t) => !skip.has(t.id));
+  const link = async () => {
+    setBusy(true);
+    const ok = await save('transactions', picked.map((t) => ({ ...t, personId: person.id, updatedAt: new Date().toISOString() })));
+    setBusy(false);
+    if (ok) { toast(`${picked.length} transaction${picked.length === 1 ? '' : 's'} added to ${person.name}`); setSkip(new Set()); }
+  };
+  return (
+    <div className="ppl-found">
+      <div className="row gap wrap" style={{ alignItems: 'center' }}>
+        <b>🔗 Found {found.length} past transaction{found.length === 1 ? '' : 's'} with {person.name}</b>
+        <span className="spacer" />
+        <button type="button" className="btn sm primary" disabled={busy || !picked.length} onClick={link}>{busy ? 'Adding…' : `Add ${picked.length} to profile`}</button>
+      </div>
+      <ul>
+        {found.map((t) => (
+          <li key={t.id}>
+            <label className="check">
+              <input type="checkbox" checked={!skip.has(t.id)} onChange={(e) => { const n = new Set(skip); if (e.target.checked) n.delete(t.id); else n.add(t.id); setSkip(n); }} />
+              <span className="ell">{prettyDate(t.date, true)} · {t.description}</span>
+            </label>
+            <b className={cx('money', t.type === 'income' && 't-pos')}>{t.type === 'income' ? '+' : '−'}{inr(t.amount)}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

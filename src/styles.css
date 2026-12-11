@@ -869,3 +869,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
 .ppl-chip.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 14%, var(--surface)); }
 .tag-person { display: inline-flex; align-items: center; gap: 4px; }
 .tag-person .avatar { box-shadow: none; font-size: 7px !important; }
+.ppl-groups { margin-bottom: 10px; }
+.ppl-grp { font-size: .72rem; color: var(--muted); }
+.ppl-found { border: 1px dashed var(--brand); border-radius: 14px; padding: 10px 12px; margin: 8px 0 4px; background: color-mix(in srgb, var(--brand) 6%, transparent); animation: calIn .4s ease backwards; }
+.ppl-found ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow: auto; }
+.ppl-found li { display: flex; align-items: center; gap: 10px; justify-content: space-between; font-size: .88rem; }
+.ppl-found li .check { min-width: 0; display: flex; gap: 8px; align-items: center; }

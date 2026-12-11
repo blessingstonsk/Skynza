@@ -16,7 +16,7 @@ export const BLANK: { [K in TableName]: DB[K][number] } = {
   goals: { id: '', name: '', icon: '🎯', target: 0, current: 0, targetDate: '', monthlyContribution: 0, archived: false } as Goal,
   debts: { id: '', name: '', lender: '', totalAmount: 0, outstanding: 0, emi: 0, interestRate: 0, dueDay: 0, remainingPayments: 0, accountId: '', active: true } as Debt,
   ious: { id: '', person: '', personId: '', direction: 'lent', amount: 0, repaid: 0, date: '', dueDate: '', note: '', settled: false } as IOU,
-  people: { id: '', name: '', photo: '', phone: '', note: '', createdAt: '' } as Person,
+  people: { id: '', name: '', fullName: '', group: '', photo: '', phone: '', note: '', createdAt: '' } as Person,
 };
 
 export const TABLES = Object.keys(BLANK) as TableName[];
