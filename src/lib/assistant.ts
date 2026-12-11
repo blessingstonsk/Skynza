@@ -484,3 +484,22 @@ export function aiContext(db: DB, name: string, now = todayStr()): string {
     `Last 40 transactions:\n${recent.join('\n')}`,
   ].join('\n');
 }
+
+// ------------------------------------------------------------------ your name
+
+const NOT_NAME = /^(how|what|whats|when|where|why|who|which|show|add|spent|spend|paid|pay|got|get|give|gave|set|plan|budget|tell|list|can|could|would|is|are|am|do|does|did|will|should|shall|hi|hello|hey|thanks|thank|ok|okay|yes|no|nope|help|balance|money|cash|bank|upi|my|me|the|a|an|today|yesterday|this|that|please|open|go|check|save|lent|borrowed|owe|bill|bills|salary|expense|expenses|income|month|week|skip|later|none|nothing)$/i;
+
+/**
+ * Turns an answer to "What should I call you?" into a name, or null when it isn't one
+ * (a question, an expense, an amount…). "my name is sunil kumar" → "Sunil Kumar".
+ */
+export function parseName(text: string): string | null {
+  let t = (text ?? '').trim();
+  if (!t || /[?₹\d@/:]/.test(t)) return null;
+  t = t.replace(/^(hi|hello|hey|hai)\b[\s,!.]*/i, '').replace(/^(my name is|my name's|name is|i am|i'm|im|call me|it's|its|this is|i'm called)\s+/i, '');
+  const words = t.replace(/[^\p{L} .'-]/gu, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 3) return null;
+  if (words.some((w) => NOT_NAME.test(w.replace(/[.'-]/g, '')))) return null;
+  const name = words.slice(0, 2).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ').slice(0, 24);
+  return name.replace(/[^\p{L}]/gu, '').length >= 2 ? name : null;
+}

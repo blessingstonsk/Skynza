@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useDB, useStore } from '../data/store';
 import { useUI } from '../uiContext';
 import type { Page } from '../uiContext';
-import { aiContext, describeDraft, nudge, opening, planAnswer, reply, timeGreeting, type BotReply, type Mood } from '../lib/assistant';
+import { aiContext, describeDraft, nudge, opening, parseName, planAnswer, reply, timeGreeting, type BotReply, type Mood } from '../lib/assistant';
 import { uid } from '../lib/defaults';
 import { aiActionsToReplies } from '../lib/aiActions';
 import { resolvePerson } from '../lib/people';
@@ -79,6 +79,18 @@ const NAME_KEY = 'skynza-name', CHAT_KEY = 'skynza-chat', AI_KEY = 'skynza-ai', 
 const mid = () => Math.random().toString(36).slice(2, 10);
 const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* blocked */ } } };
 
+/** The name Skynza calls you: null = never asked, '' = you chose not to say. A saved non-name (e.g. "How much") counts as never asked. */
+export function getSkynzaName(): string | null {
+  const v = ls.get(NAME_KEY);
+  if (v === null || v === '') return v;
+  return parseName(v);
+}
+/** Save (or clear, with '') the name and tell any open chat about it. */
+export function setSkynzaName(v: string) {
+  ls.set(NAME_KEY, v);
+  window.dispatchEvent(new CustomEvent('skynza-name', { detail: v }));
+}
+
 /** **bold**, *italic* and line breaks — rendered as React nodes (never as raw HTML). */
 function Rich({ text }: { text: string }) {
   const lines = text.split('\n');
@@ -140,7 +152,12 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
   const db = useDB();
   const { adapter, save, newTxn, toast } = useStore();
   const ui = useUI();
-  const [name, setName] = useState<string | null>(() => ls.get(NAME_KEY));
+  const [name, setName] = useState<string | null>(getSkynzaName);
+  useEffect(() => {
+    const on = (e: Event) => setName((e as CustomEvent<string>).detail);
+    window.addEventListener('skynza-name', on);
+    return () => window.removeEventListener('skynza-name', on);
+  }, []);
   const [msgs, setMsgs] = useState<Msg[]>(() => { try { return JSON.parse(sessionStorage.getItem(CHAT_KEY) || '[]'); } catch { return []; } });
   const [typing, setTyping] = useState(false);
   const [input, setInput] = useState('');
@@ -314,11 +331,14 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
 
     if (askingName) {
       if (/^(skip|no|later)$/i.test(text)) { ls.set(NAME_KEY, ''); setName(''); say([{ text: 'No problem!', mood: 'happy' }, ...opening(dbRef.current, '')]); return; }
-      const nm = text.replace(/^(my name is|i am|i'm|im|call me|it's|its|this is)\s+/i, '').replace(/[^\p{L} .'-]/gu, '').trim().split(/\s+/).slice(0, 2).join(' ').slice(0, 24);
-      const fixed = nm ? nm.charAt(0).toUpperCase() + nm.slice(1) : '';
-      ls.set(NAME_KEY, fixed); setName(fixed);
-      say([{ text: `Nice to meet you${fixed ? `, **${fixed}**` : ''}! 🤝`, mood: 'party' }, ...opening(dbRef.current, fixed)]);
-      return;
+      const fixed = parseName(text);
+      if (fixed) {
+        ls.set(NAME_KEY, fixed); setName(fixed);
+        say([{ text: `Nice to meet you, **${fixed}**! 🤝`, mood: 'party' }, ...opening(dbRef.current, fixed)]);
+        return;
+      }
+      // Not a name (a question or an expense) — answer it now, ask for the name another time.
+      setName('');
     }
     // reply to an open "shall I add this?" card
     const pending = [...msgs].reverse().find((m) => m.draft && m.draftState === 'open');
@@ -342,6 +362,8 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
 
     if (/^(add an expense|add another|add expense)$/i.test(text)) { say({ text: `Tell me what you spent — like **"tea 20 cash"**, **"petrol 500"** or **"got 2000 from dad"**.`, mood: 'happy' }); return; }
     if (/^no spending today$/i.test(text)) { say({ text: `A no-spend day! 🎉 That's how savings grow${name ? `, ${name}` : ''}.`, mood: 'party' }); return; }
+    const callMe = /^(call me|my name is)\s+/i.test(text) ? parseName(text) : null;
+    if (callMe) { setSkynzaName(callMe); say({ text: `Got it — I'll call you **${callMe}** from now on. 😊`, mood: 'party' }); return; }
     if (/^(forget my name|change my name)$/i.test(text)) { localStorage.removeItem(NAME_KEY); setName(null); say({ text: 'Sure — what should I call you?', mood: 'wave' }); return; }
 
     // AI mode: Claude reads the message and your data, answers and proposes actions.
@@ -523,7 +545,7 @@ export function SkynzaWelcome() {
   const [fly, setFly] = useState<React.CSSProperties>({});
   const [typed, setTyped] = useState(0);
   const calm = useMemo(reduced, []);
-  const name = useMemo(() => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } }, []);
+  const name = useMemo(() => getSkynzaName() || '', []);
   const hello = `${timeGreeting()}${name ? `, ${name}` : ''}! 👋`;
   const letters = useMemo(() => Array.from(hello), [hello]); // whole characters, so the emoji never splits
   const line = useMemo(() => {

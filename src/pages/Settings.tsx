@@ -9,6 +9,8 @@ import { normalizeDB } from '../data/schema';
 import { SERIES, uid } from '../lib/defaults';
 import { checkPassword, createLock, forgetDevice, passwordProblem, rememberedCount, touchSession } from '../lib/lock';
 import { useLock } from '../components/LockGate';
+import { getSkynzaName, setSkynzaName } from '../components/Skynza';
+import { parseName } from '../lib/assistant';
 
 type Tab = 'general' | 'skynza' | 'security' | 'categories' | 'import' | 'backup' | 'alerts' | 'privacy';
 const GROUPS: { value: CategoryGroup; label: string }[] = [
@@ -338,6 +340,7 @@ function SkynzaAI() {
       <Card title="Skynza, your money buddy">
         <p className="small">Tap the little robot at the bottom-right (or <b>Ask Skynza</b> in the menu). Skynza answers questions about your balances, spending, budgets, bills and goals, and adds expenses when you type them like <b>"spent 120 on lunch from cash"</b>. It also talks first — a greeting, a heads-up about bills, or a check-in in the evening.</p>
         <p className="small">Everything above runs <b>on this device</b> — nothing is sent anywhere.</p>
+        <SkynzaNameField />
       </Card>
       <Card title={status ? 'AI mode: ready ✨' : 'AI mode (optional)'}>
         <p className="small">AI mode makes Skynza think with <b>Claude</b> (Anthropic's AI): it understands any message, reacts like a person, plans budgets and can <b>prepare actions</b> — an expense, a budget, a Lend &amp; Borrow entry or a goal. Every action appears as a card and is saved <b>only when you confirm it</b>. With AI mode on, each message and a money summary (balances, category ids and names, the last 3 months by category, budgets, bills, goals, debts, Lend &amp; Borrow totals and your last 40 transactions) go to Anthropic's API. Account numbers and notes are never sent. Each message costs a little on your Anthropic account (roughly ₹2–5). Turn it on or off any time with the <b>✨ AI</b> button in the chat.</p>
@@ -351,5 +354,28 @@ function SkynzaAI() {
         )}
       </Card>
     </div>
+  );
+}
+
+/** What Skynza calls you (used in the welcome and the chat). Stored on this device only. */
+function SkynzaNameField() {
+  const { toast } = useStore();
+  const [v, setV] = useState(() => getSkynzaName() ?? '');
+  const [err, setErr] = useState('');
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!v.trim()) { setSkynzaName(''); setErr(''); toast("Okay — Skynza won't use a name", 'info'); return; }
+    const n = parseName(v);
+    if (!n) return setErr('That doesn\'t look like a name — just type what Skynza should call you, e.g. Sunil.');
+    setSkynzaName(n); setV(n); setErr(''); toast(`Skynza will call you ${n}`);
+  };
+  return (
+    <form className="row gap wrap" style={{ alignItems: 'flex-end', marginTop: 8 }} onSubmit={save}>
+      <Field label="What should Skynza call you?" hint="Used in the welcome and the chat. Saved on this device only.">
+        <input value={v} onChange={(e) => { setV(e.target.value); setErr(''); }} maxLength={30} placeholder="Your name" />
+      </Field>
+      <button type="submit" className="btn">Save name</button>
+      {err && <div className="note bad" role="alert" style={{ flexBasis: '100%' }}>{err}</div>}
+    </form>
   );
 }

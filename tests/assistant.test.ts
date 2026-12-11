@@ -47,3 +47,16 @@ describe('Skynza assistant', () => {
     expect(reply(sample(), 'what is the meaning of life').unknown).toBe(true);
   });
 });
+
+import { parseName } from '../src/lib/assistant';
+describe('parseName', () => {
+  it('keeps real names', () => {
+    expect(parseName('sunil')).toBe('Sunil');
+    expect(parseName('My name is sunil kumar')).toBe('Sunil Kumar');
+    expect(parseName("hi, I'm Sherine")).toBe('Sherine');
+    expect(parseName('call me Appu')).toBe('Appu');
+  });
+  it('rejects questions, expenses and amounts', () => {
+    for (const t of ['How much', 'how much did i spend today', 'How much?', 'spent 50 on tea', 'tea 20', 'what is my balance', 'yes', 'hello', 'show budget', '']) expect(parseName(t)).toBeNull();
+  });
+});
