@@ -966,3 +966,18 @@ body:not(.sky-welcoming) .sky-launch-wrap { animation: launchPop .5s cubic-bezie
 .sky-welcome.calm .sky-w-line { animation: none; opacity: 1; }
 .sky-welcome.calm.w-out { animation: wFade .4s ease forwards; }
 .sky-welcome.calm.w-out::before { animation: none; }
+
+/* ---------------------------------------------------------------- Split a bill */
+.split-btn { background: linear-gradient(135deg, color-mix(in srgb, #f5b301 18%, var(--surface-2)), var(--surface-2)); }
+.split-me { width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--brand) 25%, var(--surface)); font-size: 13px; }
+.split-me.big { width: 30px; height: 30px; font-size: 17px; }
+.split-add { display: inline-flex; gap: 6px; align-items: center; }
+.split-add input { width: 150px; padding: 5px 12px; border-radius: 999px; font-size: .85rem; }
+.split-box { border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; background: var(--surface-2); perspective: 800px; }
+.split-list { list-style: none; margin: 10px 0 4px; padding: 0; display: grid; gap: 6px; }
+.split-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 12px; background: var(--surface);
+  animation: flipIn .45s cubic-bezier(.2,.8,.2,1) calc(var(--i) * .06s) backwards; }
+.split-list li .tag { margin-left: 6px; }
+.split-in { width: 120px; }
+.split-sum { margin: 8px 0 0; line-height: 1.5; }
+@media (max-width: 520px) { .split-what { display: none; } .split-list li { grid-template-columns: auto minmax(0, 1fr) auto; } }

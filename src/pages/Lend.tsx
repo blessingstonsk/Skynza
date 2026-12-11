@@ -5,6 +5,10 @@ import { GROUP_ICON, iouIsWith, PEOPLE_GROUPS, peopleStats, resolvePerson, sugge
 import { Avatar, photoToDataUrl } from '../components/Avatar';
 import { TxnList } from '../components/TxnList';
 import { useUI } from '../uiContext';
+import { ME, planSplit, splitEqual } from '../lib/split';
+import { suggestCategory } from '../lib/smart';
+import { categoryOptions } from '../components/pickers';
+import { Select } from '../components/ui';
 import { iouLeft, iouMoneyOut, iouSummary, iouTransaction, LOAN_CATS } from '../lib/extras';
 import { balancesById, spendCheck } from '../lib/calc';
 import { methodForAccount } from '../components/pickers';
@@ -22,6 +26,7 @@ export default function Lend() {
   const [open, setOpen] = useState<string | null>(null); // person id being viewed
   const [editP, setEditP] = useState<Person | null>(null);
   const [grp, setGrp] = useState('All');
+  const [split, setSplit] = useState(false);
   const s = useMemo(() => iouSummary(db), [db]);
   const ppl = useMemo(() => peopleStats(db), [db]);
   const groups = ['All', ...PEOPLE_GROUPS.filter((g) => ppl.some((x) => (x.person.group || '') === g))];
@@ -68,6 +73,7 @@ export default function Lend() {
       <div className="row gap wrap">
         <button className="btn primary" onClick={() => setEdit(blank('lent'))}>＋ I lent money</button>
         <button className="btn" onClick={() => setEdit(blank('borrowed'))}>＋ I borrowed money</button>
+        <button className="btn split-btn" onClick={() => setSplit(true)}>✂️ Split a bill</button>
       </div>
 
       <Card title="👥 People" action={<button className="link" onClick={() => setEditP({ id: uid('pp'), name: '', fullName: '', group: '', photo: '', phone: '', note: '', createdAt: '' })}>＋ Add person</button>}>
@@ -105,6 +111,7 @@ export default function Lend() {
       {viewing && !edit && !pay && !editP && <PersonSheet st={viewing} onClose={() => setOpen(null)} onLend={(d) => setEdit(blank(d, viewing.person))} onEdit={() => setEditP(viewing.person)} onPay={setPay} onEditIou={setEdit} onAdded={setOpen} />}
       {editP && <PersonEditor person={editP} onClose={(id) => { setEditP(null); if (id) setOpen(id); }} />}
       {edit && <IouEditor iou={edit} onClose={() => setEdit(null)} />}
+      {split && <SplitBill onClose={() => setSplit(false)} />}
       {pay && <Repay iou={pay} onClose={() => setPay(null)} />}
     </div>
   );
@@ -443,5 +450,142 @@ function FoundTxns({ person }: { person: Person }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+/** ✂️ Split a bill: your share becomes spending, everyone else's share goes into Lend & Borrow. */
+function SplitBill({ onClose }: { onClose: () => void }) {
+  const db = useDB();
+  const { save, newTxn, toast } = useStore();
+  const [amount, setAmount] = useState('');
+  const [what, setWhat] = useState('');
+  const [date, setDate] = useState(today());
+  const [cat, setCat] = useState<{ id: string; sub: string; touched: boolean }>({ id: db.categories.some((c) => c.id === 'food') ? 'food' : db.categories.find((c) => c.type === 'expense' && !c.parentId)?.id ?? '', sub: '', touched: false });
+  const [picked, setPicked] = useState<Person[]>([]);
+  const [newName, setNewName] = useState('');
+  const [withMe, setWithMe] = useState(true);
+  const [payer, setPayer] = useState(ME);
+  const [mode, setMode] = useState<'equal' | 'custom'>('equal');
+  const [custom, setCustom] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const total = round2(parseAmount(amount) ?? 0);
+  const [acc, setAcc] = useState(() => defaultAccount(db, true, 0));
+  const keys = [...(withMe ? [ME] : []), ...picked.map((p) => p.id)];
+  const shares = mode === 'equal' ? splitEqual(total, keys) : Object.fromEntries(keys.map((k) => [k, round2(parseAmount(custom[k] ?? '') ?? 0)]));
+  const plan = planSplit({ total, description: what, date, categoryId: cat.id, subcategoryId: cat.sub, payer, accountId: acc, paymentMethod: methodForAccount(db.accounts.find((a) => a.id === acc) ?? db.accounts[0]), people: picked, shares });
+  const customLeft = mode === 'custom' ? round2(total - keys.reduce((a, k) => a + (shares[k] ?? 0), 0)) : 0;
+  const nameOf = (k: string) => (k === ME ? 'You' : picked.find((p) => p.id === k)?.name ?? '?');
+
+  const onWhat = (v: string) => {
+    setWhat(v);
+    if (cat.touched) return;
+    const sg = suggestCategory(db, v);
+    if (sg && sg.type === 'expense') setCat({ id: sg.categoryId, sub: sg.subcategoryId, touched: false });
+  };
+  const toggle = (p: Person) => {
+    const on = picked.some((x) => x.id === p.id);
+    setPicked(on ? picked.filter((x) => x.id !== p.id) : [...picked, p]);
+    if (on && payer === p.id) setPayer(ME);
+  };
+  const addName = () => {
+    const n = newName.trim();
+    if (!n) return;
+    const { person } = resolvePerson({ ...db, people: [...db.people, ...picked] }, n);
+    if (!picked.some((x) => x.id === person.id)) setPicked([...picked, person]);
+    setNewName('');
+  };
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (plan.error) return setErr(plan.error);
+    if (payer === ME) { const chk = spendCheck(db, acc, total); if (!chk.ok) return setErr(chk.message); }
+    setBusy(true);
+    const fresh = picked.filter((p) => !db.people.some((x) => x.id === p.id)).map((p) => ({ ...p, createdAt: new Date().toISOString() }));
+    let ok = !fresh.length || await save('people', fresh);
+    if (ok && plan.txns.some((t) => t.categoryId === LOAN_CATS.out.id) && !db.categories.some((c) => c.id === LOAN_CATS.out.id)) ok = await save('categories', LOAN_CATS.out);
+    if (ok && plan.txns.length) ok = await save('transactions', plan.txns.map((t) => newTxn(t)));
+    if (ok && plan.ious.length) ok = await save('ious', plan.ious);
+    setBusy(false);
+    if (!ok) return;
+    toast(payer === ME ? `✂️ Split saved · your share ${inr(plan.myShare)} · others owe you ${inr(plan.owedToMe)}` : `✂️ Split saved · you owe ${plan.ious[0]?.person} ${inr(plan.iOwe)}`);
+    onClose();
+  };
+  const payerName = payer === ME ? 'You' : picked.find((p) => p.id === payer)?.name ?? '';
+  return (
+    <Modal open onClose={onClose} title="✂️ Split a bill" wide
+      footer={<><span className="spacer" /><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" type="submit" form="split-form" disabled={busy || !!plan.error}>{busy ? 'Saving…' : 'Save split'}</button></>}>
+      <form id="split-form" className="form" onSubmit={submit}>
+        <div className="grid2">
+          <Field label="Bill amount"><AmountInput value={amount} onChange={(v) => { setAmount(v); setErr(''); }} autoFocus /></Field>
+          <Field label="Date"><input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></Field>
+        </div>
+        <div className="grid2">
+          <Field label="What was it?"><input value={what} onChange={(e) => onWhat(e.target.value)} placeholder="e.g. Dinner at Chottu Bhai" maxLength={80} /></Field>
+          <Field label="Category (your share)"><Select value={cat.id} onChange={(e) => setCat({ id: e.target.value, sub: '', touched: true })} options={categoryOptions(db, 'expense', cat.id)} /></Field>
+        </div>
+
+        <Field label="Split with">
+          <div className="ppl-quick">
+            <button type="button" className={cx('ppl-chip', withMe && 'on')} aria-pressed={withMe} onClick={() => { setWithMe(!withMe); }}><span className="split-me" aria-hidden>🙋</span>Me</button>
+            {[...db.people, ...picked.filter((p) => !db.people.some((x) => x.id === p.id))].map((p) => (
+              <button key={p.id} type="button" aria-pressed={picked.some((x) => x.id === p.id)} className={cx('ppl-chip', picked.some((x) => x.id === p.id) && 'on')} onClick={() => toggle(p)}><Avatar person={p} size={22} />{p.name}</button>
+            ))}
+            <span className="split-add">
+              <input value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addName(); } }} placeholder="＋ Someone new" maxLength={40} aria-label="Add someone new" />
+              {newName.trim() && <button type="button" className="btn sm" onClick={addName}>Add</button>}
+            </span>
+          </div>
+        </Field>
+
+        {picked.length > 0 && (
+          <Field label="Who paid?">
+            <div className="ppl-quick" role="radiogroup" aria-label="Who paid">
+              {[ME, ...picked.map((p) => p.id)].map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={payer === k} className={cx('ppl-chip', payer === k && 'on')} onClick={() => setPayer(k)}>
+                  {k === ME ? <span className="split-me" aria-hidden>🙋</span> : <Avatar person={picked.find((p) => p.id === k)} size={22} />}{k === ME ? 'I paid' : nameOf(k)}
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
+
+        {payer === ME && picked.length > 0 && (
+          <Field label="Paid from"><AccountChoice value={acc} onChange={setAcc} out amount={total} /></Field>
+        )}
+
+        {keys.length > 0 && total > 0 && (
+          <div className="split-box">
+            <div className="row gap wrap" style={{ alignItems: 'center' }}>
+              <b>Shares</b><span className="spacer" />
+              <Segmented size="sm" label="How to split" value={mode} onChange={(m) => { setMode(m); if (m === 'custom') setCustom(Object.fromEntries(keys.map((k) => [k, String(splitEqual(total, keys)[k] ?? '')]))); }} options={[{ value: 'equal', label: 'Equally' }, { value: 'custom', label: 'Custom' }]} />
+            </div>
+            <ul className="split-list">
+              {keys.map((k, i) => {
+                const p = picked.find((x) => x.id === k);
+                const owes = payer === ME ? k !== ME : k === ME;
+                return (
+                  <li key={k} style={{ '--i': i } as React.CSSProperties}>
+                    {k === ME ? <span className="split-me big" aria-hidden>🙋</span> : <Avatar person={p} size={30} />}
+                    <span className="ell">{nameOf(k)}{k === payer && <span className="tag">paid</span>}</span>
+                    <span className="muted small split-what">{k === ME ? (payer === ME ? 'your spending' : `you owe ${payerName}`) : payer === ME ? 'owes you' : k === payer ? '' : 'not tracked'}</span>
+                    {mode === 'equal' ? <b className={cx('money', owes && (payer === ME ? 't-pos' : 't-neg'))}>{inr(shares[k] ?? 0)}</b>
+                      : <span className="split-in"><AmountInput value={custom[k] ?? ''} onChange={(v) => setCustom({ ...custom, [k]: v })} aria-label={`${nameOf(k)}'s share`} /></span>}
+                  </li>
+                );
+              })}
+            </ul>
+            {mode === 'custom' && customLeft !== 0 && <p className={cx('small', customLeft < 0 ? 't-neg' : 'muted')}>{customLeft > 0 ? `${inr(customLeft)} still to share out` : `${inr(-customLeft)} more than the bill`}</p>}
+            {!plan.error && (
+              <p className="small split-sum">
+                {payer === ME
+                  ? <>{inr(total)} leaves {db.accounts.find((a) => a.id === acc)?.name ?? 'your account'}: {plan.myShare > 0 ? <><b>{inr(plan.myShare)}</b> is your spending</> : 'none of it is yours'}{plan.owedToMe > 0 && <>, <b className="t-pos">{inr(plan.owedToMe)}</b> goes to Lend &amp; Borrow as money others owe you</>}.</>
+                  : <>{payerName} paid, so nothing leaves your account now. You'll owe <b className="t-neg">{payerName} {inr(plan.iOwe)}</b> — pay it back from Lend &amp; Borrow.</>}
+              </p>
+            )}
+          </div>
+        )}
+        {err && <div className="note bad" role="alert">{err}</div>}
+      </form>
+    </Modal>
   );
 }
