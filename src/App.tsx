@@ -8,7 +8,7 @@ import { TxnForm } from './components/TxnForm';
 import { QuickAdd } from './components/QuickAdd';
 import { Modal, Spinner, cx } from './components/ui';
 import { LockGate, useLock } from './components/LockGate';
-import { SkynzaChat, SkynzaAvatar } from './components/Skynza';
+import { SkynzaChat, SkynzaWelcome, SkynzaAvatar } from './components/Skynza';
 import { useTilt3D } from './components/tilt';
 import Dashboard from './pages/Dashboard';
 import Transactions from './pages/Transactions';
@@ -180,6 +180,7 @@ function Shell() {
         </Modal>
 
         <SkynzaChat open={sky} onOpen={() => setSky(true)} onClose={() => setSky(false)} />
+        <SkynzaWelcome />
 
         <QuickAdd open={quick} onClose={() => setQuick(false)} onMore={(t) => { setQuick(false); setEditing(t); }} />
         {editing && <TxnForm txn={editing} onClose={() => setEditing(null)} />}

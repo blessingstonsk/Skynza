@@ -875,3 +875,94 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
 .ppl-found ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow: auto; }
 .ppl-found li { display: flex; align-items: center; gap: 10px; justify-content: space-between; font-size: .88rem; }
 .ppl-found li .check { min-width: 0; display: flex; gap: 8px; align-items: center; }
+
+/* ---------------------------------------------------------------- Welcome scene (on opening the app) */
+body.sky-welcoming .sky-launch-wrap { visibility: hidden; }
+body:not(.sky-welcoming) .sky-launch-wrap { animation: launchPop .5s cubic-bezier(.2,.7,.2,1.4); }
+@keyframes launchPop { 0% { transform: scale(.4); } 100% { transform: none; } }
+.sky-welcome { position: fixed; inset: 0; z-index: 60; overflow: hidden; perspective: 1100px; cursor: pointer; color: #fff; }
+.sky-welcome::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, #134e4a 0%, #0b2726 45%, #050c0b 100%); }
+.sky-welcome::after { content: ""; position: absolute; inset: -20%; pointer-events: none;
+  background: conic-gradient(from 0deg at 50% 45%, transparent 0 20%, rgba(45, 212, 191, .10) 25%, transparent 30% 55%, rgba(245, 179, 1, .08) 60%, transparent 65%);
+  animation: wSpin 14s linear infinite; }
+@keyframes wSpin { to { transform: rotate(1turn); } }
+.sky-welcome.w-out { pointer-events: none; }
+.w-out::before, .w-out::after, .w-out .sky-w-stars { animation: wFade .8s ease forwards; }
+@keyframes wFade { 0%, 20% { opacity: 1; } 100% { opacity: 0; } }
+
+.sky-w-stars i { position: absolute; left: var(--x); top: var(--y); width: 3px; height: 3px; border-radius: 50%; background: #fff; opacity: .2;
+  animation: wTwinkle 2.4s ease-in-out var(--d) infinite; }
+@keyframes wTwinkle { 50% { opacity: .9; transform: scale(1.6); } }
+
+/* the buddy: swoops in on a curve, flips, lands with a squash, floats while talking, then dives to its corner button */
+.sky-w-av { position: absolute; left: 50%; top: 42%; transform-style: preserve-3d; z-index: 2; }
+.sky-w-av .sky-av { margin: -70px 0 0 -70px; filter: drop-shadow(0 18px 30px rgba(0,0,0,.45)); }
+.w-in .sky-w-av { animation: wIn 1.15s cubic-bezier(.3,.1,.2,1) both; }
+@keyframes wIn {
+  0%   { transform: translate3d(-60vw, 40vh, -400px) scale(.3) rotateY(0) rotateZ(-30deg); }
+  55%  { transform: translate3d(-12vw, -14vh, 140px) scale(1.15) rotateY(300deg) rotateZ(10deg); }
+  80%  { transform: translate3d(0, 4vh, 60px) scale(1.12, .9) rotateY(360deg); }
+  100% { transform: translate3d(0, 0, 80px) scale(1) rotateY(360deg); }
+}
+.w-hello .sky-w-av { transform: translate3d(0, 0, 80px); animation: wBob 1.6s ease-in-out infinite; }
+@keyframes wBob { 50% { transform: translate3d(0, -10px, 80px) rotateZ(-3deg); } }
+.w-out .sky-w-av { animation: wOut .85s cubic-bezier(.55,0,.3,1) both; }
+@keyframes wOut {
+  0%   { transform: translate3d(0, 0, 80px) scale(1); }
+  30%  { transform: translate3d(0, -40px, 140px) scale(1.1) rotateY(0); }
+  100% { transform: translate3d(var(--tx, 40vw), var(--ty, 40vh), 0) scale(.38) rotateY(720deg); }
+}
+
+/* comet trail behind the swoop */
+.sky-w-trail i { position: absolute; left: 50%; top: 42%; width: 14px; height: 14px; margin: -7px; border-radius: 50%;
+  background: radial-gradient(circle, #fde68a, rgba(45, 212, 191, .0) 70%); opacity: 0; }
+.w-in .sky-w-trail i { animation: wTrail 1.15s cubic-bezier(.3,.1,.2,1) calc(var(--i) * .05s) both; }
+@keyframes wTrail {
+  0%   { opacity: 0; transform: translate(-60vw, 40vh) scale(.5); }
+  20%  { opacity: .9; }
+  55%  { opacity: .7; transform: translate(-12vw, -14vh) scale(1.4); }
+  100% { opacity: 0; transform: translate(0, 0) scale(.4); }
+}
+
+/* landing rings + ₹ coins bursting out */
+.sky-w-ring { position: absolute; left: 50%; top: 42%; }
+.sky-w-ring i { position: absolute; left: -110px; top: -110px; width: 220px; height: 220px; border-radius: 50%; border: 3px solid rgba(45, 212, 191, .8);
+  box-shadow: 0 0 30px rgba(45, 212, 191, .5); opacity: 0; }
+.sky-w-ring i:nth-child(2) { border-color: rgba(245, 179, 1, .85); }
+.w-hello .sky-w-ring i { animation: wRing 1.2s cubic-bezier(.2,.7,.2,1) forwards; }
+.w-hello .sky-w-ring i:nth-child(2) { animation-delay: .15s; }
+@keyframes wRing { 0% { opacity: 1; transform: rotateX(70deg) scale(.3); } 100% { opacity: 0; transform: rotateX(70deg) scale(2.4); } }
+.sky-w-coins { position: absolute; left: 50%; top: 42%; }
+.sky-w-coins i { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 14px;
+  color: #7c4a03; background: radial-gradient(circle at 35% 30%, #fff3b0, #f5b301 60%, #b77900); box-shadow: 0 4px 10px rgba(0,0,0,.35); opacity: 0; }
+.w-hello .sky-w-coins i { animation: wCoin 1.5s cubic-bezier(.15,.7,.3,1) forwards; }
+@keyframes wCoin {
+  0%   { opacity: 1; transform: rotate(var(--a)) translateY(0) rotateY(0) scale(.4); }
+  70%  { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--r) * -1)) rotateY(720deg) scale(1); }
+}
+
+/* what Skynza says */
+.sky-w-say { position: absolute; left: 50%; top: calc(42% + 100px); transform: translateX(-50%); width: min(92vw, 560px); text-align: center; z-index: 3; }
+.sky-w-hello { font-size: clamp(1.5rem, 5vw, 2.3rem); font-weight: 800; letter-spacing: -.01em; text-shadow: 0 4px 24px rgba(0,0,0,.5); min-height: 1.3em; }
+.sky-w-caret { display: inline-block; width: 3px; height: 1em; margin-left: 4px; vertical-align: -.12em; background: #5eead4; animation: wCaret .8s steps(1) infinite; }
+@keyframes wCaret { 50% { opacity: 0; } }
+.sky-w-line { margin-top: 12px; display: inline-block; padding: 8px 16px; border-radius: 999px; font-size: .95rem; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2);
+  backdrop-filter: blur(6px); opacity: 0; }
+.w-in .sky-w-say { opacity: 0; }
+.w-hello .sky-w-line { animation: wLine .6s cubic-bezier(.2,.7,.2,1) .9s forwards; }
+@keyframes wLine { from { opacity: 0; transform: translateY(12px) rotateX(60deg); } to { opacity: 1; transform: none; } }
+.w-out .sky-w-say { animation: wSayOut .3s ease forwards; }
+.w-out .sky-w-line { opacity: 1; }
+@keyframes wSayOut { to { opacity: 0; transform: translateX(-50%) translateY(-12px) scale(.96); } }
+.sky-w-skip { position: absolute; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 4; padding: 7px 16px; border-radius: 999px; font: inherit; font-size: .85rem;
+  color: rgba(255,255,255,.8); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.22); cursor: pointer; }
+.sky-w-skip:hover { background: rgba(255,255,255,.16); color: #fff; }
+.w-out .sky-w-skip { opacity: 0; }
+
+/* gentler version for reduced motion: just fade in and out */
+.sky-welcome.calm::after, .sky-welcome.calm .sky-w-stars i, .sky-welcome.calm .sky-w-trail, .sky-welcome.calm .sky-w-ring, .sky-welcome.calm .sky-w-coins { display: none; animation: none; }
+.sky-welcome.calm .sky-w-av { animation: none !important; transform: none; }
+.sky-welcome.calm .sky-w-line { animation: none; opacity: 1; }
+.sky-welcome.calm.w-out { animation: wFade .4s ease forwards; }
+.sky-welcome.calm.w-out::before { animation: none; }

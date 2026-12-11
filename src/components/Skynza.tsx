@@ -2,11 +2,12 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useDB, useStore } from '../data/store';
 import { useUI } from '../uiContext';
 import type { Page } from '../uiContext';
-import { aiContext, describeDraft, nudge, opening, planAnswer, reply, type BotReply, type Mood } from '../lib/assistant';
+import { aiContext, describeDraft, nudge, opening, planAnswer, reply, timeGreeting, type BotReply, type Mood } from '../lib/assistant';
 import { uid } from '../lib/defaults';
 import { aiActionsToReplies } from '../lib/aiActions';
 import { resolvePerson } from '../lib/people';
-import { balancesById } from '../lib/calc';
+import { balancesById, balanceSummary, forecast } from '../lib/calc';
+import { currentYm } from '../lib/dates';
 import { inr } from '../lib/money';
 import { prettyDate } from '../lib/dates';
 import { methodForAccount } from './pickers';
@@ -504,3 +505,86 @@ function Confetti() {
   );
 }
 
+
+// ------------------------------------------------------------------ welcome (on opening the app)
+
+const WELCOME_KEY = 'skynza-welcomed';
+
+/**
+ * Plays once each time the app is opened (per browser tab session): Skynza flies in, waves,
+ * greets you by name with a one-line money check, then flies down into its corner button.
+ * Tap anywhere or press any key to skip. Calmer version for people who prefer reduced motion.
+ */
+export function SkynzaWelcome() {
+  const db = useDB();
+  const [phase, setPhase] = useState<'in' | 'hello' | 'out' | 'done'>(() => {
+    try { return sessionStorage.getItem(WELCOME_KEY) ? 'done' : 'in'; } catch { return 'done'; }
+  });
+  const [fly, setFly] = useState<React.CSSProperties>({});
+  const [typed, setTyped] = useState(0);
+  const calm = useMemo(reduced, []);
+  const name = useMemo(() => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } }, []);
+  const hello = `${timeGreeting()}${name ? `, ${name}` : ''}! 👋`;
+  const letters = useMemo(() => Array.from(hello), [hello]); // whole characters, so the emoji never splits
+  const line = useMemo(() => {
+    const bs = balanceSummary(db);
+    const f = forecast(db, currentYm());
+    if (!db.transactions.length) return `Welcome to Skynza — let's track every rupee together.`;
+    const parts = [`${inr(bs.liquid)} available`];
+    if (f.fundsSource === 'money' && f.safeDaily > 0) parts.push(`spend about ${inr(f.safeDaily)} today`);
+    return `Welcome back to Skynza · ${parts.join(' · ')}`;
+  }, [db]);
+
+  // Timeline: fly in → say hello → fly to the corner button → gone.
+  useEffect(() => {
+    if (phase === 'done') return;
+    try { sessionStorage.setItem(WELCOME_KEY, '1'); } catch { /* private mode */ }
+    document.body.classList.add('sky-welcoming');
+    const t = phase === 'in' ? setTimeout(() => setPhase('hello'), calm ? 300 : 1150)
+      : phase === 'hello' ? setTimeout(() => setPhase('out'), calm ? 2200 : 2600)
+      : setTimeout(() => setPhase('done'), calm ? 400 : 900);
+    return () => clearTimeout(t);
+  }, [phase, calm]);
+  useEffect(() => { if (phase === 'done') document.body.classList.remove('sky-welcoming'); }, [phase]);
+
+  // Before flying out, aim at the corner button.
+  useEffect(() => {
+    if (phase !== 'out') return;
+    const btn = document.querySelector('.sky-launch');
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    setFly({ '--tx': `${r.left + r.width / 2 - window.innerWidth / 2}px`, '--ty': `${r.top + r.height / 2 - window.innerHeight / 2}px` } as React.CSSProperties);
+  }, [phase]);
+
+  // Type the greeting out, letter by letter.
+  useEffect(() => {
+    if (phase !== 'hello') return;
+    if (calm) { setTyped(letters.length); return; }
+    const iv = setInterval(() => setTyped((n) => { if (n >= letters.length) { clearInterval(iv); return n; } return n + 1; }), 38);
+    return () => clearInterval(iv);
+  }, [phase, letters, calm]);
+
+  // Any key skips.
+  useEffect(() => {
+    if (phase === 'done' || phase === 'out') return;
+    const on = () => setPhase('out');
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [phase]);
+
+  if (phase === 'done') return null;
+  return (
+    <div className={cx('sky-welcome', `w-${phase}`, calm && 'calm')} style={fly} onClick={() => phase !== 'out' && setPhase('out')} role="dialog" aria-label="Welcome">
+      <div className="sky-w-stars" aria-hidden>{Array.from({ length: 26 }, (_, i) => <i key={i} style={{ '--x': `${(i * 37) % 100}%`, '--y': `${(i * 61) % 100}%`, '--d': `${(i % 7) * 0.35}s` } as React.CSSProperties} />)}</div>
+      <div className="sky-w-trail" aria-hidden>{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</div>
+      <div className="sky-w-ring" aria-hidden><i /><i /></div>
+      <div className="sky-w-coins" aria-hidden>{Array.from({ length: 10 }, (_, i) => <i key={i} style={{ '--a': `${i * 36}deg`, '--r': `${120 + (i % 3) * 40}px` } as React.CSSProperties}>₹</i>)}</div>
+      <div className="sky-w-av"><SkynzaAvatar mood={phase === 'hello' ? 'wave' : 'happy'} talking={phase === 'hello' && typed < letters.length} size={140} /></div>
+      <div className="sky-w-say" aria-live="polite">
+        <div className="sky-w-hello">{letters.slice(0, typed).join('') || '\u00a0'}<span className="sky-w-caret" aria-hidden /></div>
+        <div className="sky-w-line">{line}</div>
+      </div>
+      <button type="button" className="sky-w-skip" onClick={(e) => { e.stopPropagation(); setPhase('out'); }}>Skip</button>
+    </div>
+  );
+}
