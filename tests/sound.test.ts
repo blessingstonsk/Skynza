@@ -50,15 +50,16 @@ describe('voice choice', () => {
 
 describe('sound settings', () => {
   it('starts on at 80% and keeps the volume between 0 and 100%', () => {
-    expect(soundPrefs()).toEqual({ sfx: true, greet: true, volume: 0.8 });
+    expect(soundPrefs()).toEqual({ sfx: true, fx: true, greet: true, volume: 0.8 });
     setSoundPrefs({ volume: 2 });
     expect(soundPrefs().volume).toBe(1);
-    setSoundPrefs({ volume: -1, sfx: false, greet: false });
-    expect(soundPrefs()).toEqual({ sfx: false, greet: false, volume: 0 });
-    setSoundPrefs({ volume: 0.8, sfx: true, greet: true });
+    setSoundPrefs({ volume: -1, sfx: false, fx: false, greet: false });
+    expect(soundPrefs()).toEqual({ sfx: false, fx: false, greet: false, volume: 0 });
+    setSoundPrefs({ volume: 0.8, sfx: true, fx: true, greet: true });
+    expect(soundPrefs()).toEqual({ sfx: true, fx: true, greet: true, volume: 0.8 });
   });
   it('stays silent when there is no page to play on', () => {
     expect(sfx('robot')).toBe(false);
-    expect(SFX_NAMES).toEqual(expect.arrayContaining(['robot', 'nav', 'success', 'error', 'whoosh', 'land', 'dive']));
+    expect(SFX_NAMES).toEqual(expect.arrayContaining(['robot', 'nav', 'success', 'error', 'whoosh', 'land', 'dive', 'hover', 'hoverNav', 'hoverCard', 'hoverKey', 'robotPeek', 'count', 'fill', 'ripple', 'nudge', 'prev', 'next']));
   });
 });

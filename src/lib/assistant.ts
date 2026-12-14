@@ -492,7 +492,7 @@ const NOT_NAME = /^(how|what|whats|when|where|why|who|which|show|add|spent|spend
 
 /**
  * Turns an answer to "What should I call you?" into a name, or null when it isn't one
- * (a question, an expense, an amount…). "my name is sunil kumar" → "Sunil Kumar".
+ * (a question, an expense, an amount…). "my name is priya rao" → "Priya Rao".
  */
 export function parseName(text: string): string | null {
   let t = (text ?? '').trim();

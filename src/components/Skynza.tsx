@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDB, useStore } from '../data/store';
 import { useUI } from '../uiContext';
 import type { Page } from '../uiContext';
@@ -241,7 +241,18 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
     }, 3500);
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!bubble) return; const t = setTimeout(() => setBubble(null), 12000); return () => clearTimeout(t); }, [bubble]);
+  useEffect(() => {
+    if (!bubble) return;
+    // a little "ding-ding" as the bubble pops up (after the welcome, so it doesn't talk over the hello)
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const ding = (tries = 0) => {
+      if (document.body.classList.contains('sky-welcoming') && tries < 15) { wait = setTimeout(() => ding(tries + 1), 400); return; }
+      sfx('nudge');
+    };
+    ding();
+    const t = setTimeout(() => setBubble(null), 12000);
+    return () => { clearTimeout(t); if (wait) clearTimeout(wait); };
+  }, [bubble]);
 
   const askingName = name === null && msgs.length > 0;
 
@@ -579,10 +590,11 @@ export function SkynzaWelcome() {
   }, [db]);
 
   // Timeline: fly in → say hello → fly to the corner button → gone.
+  // Set before any other effect runs, so the page behind stays quiet (no counting sounds) during the welcome.
+  useLayoutEffect(() => { if (phase !== 'done') document.body.classList.add('sky-welcoming'); }, [phase]);
   useEffect(() => {
     if (phase === 'done') return;
     try { sessionStorage.setItem(WELCOME_KEY, '1'); } catch { /* private mode */ }
-    document.body.classList.add('sky-welcoming');
     const t = phase === 'in' ? setTimeout(() => setPhase('hello'), calm ? 300 : 1150)
       : phase === 'hello' ? setTimeout(() => setPhase('out'), listen ? 2400 : calm ? 2200 : 2600)
       : setTimeout(() => setPhase('done'), calm ? 400 : 900);

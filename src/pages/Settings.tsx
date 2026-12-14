@@ -72,6 +72,7 @@ function Sounds() {
     <Card title="Sounds">
       <div className="form">
         <Toggle checked={p.sfx} onChange={(v) => change({ sfx: v })} label="Sound effects" hint="Clicks, a little tune on the menu, chimes when you save, and Skynza's robot beeps." />
+        <Toggle checked={p.fx} onChange={(v) => change({ fx: v })} label="Hover and animation sounds" hint="Soft notes when the mouse moves over the menu, cards, rows and buttons, plus money counting up, bars filling and the calendar rolling in." />
         <Toggle checked={p.greet} onChange={(v) => change({ greet: v })} label="Say hello out loud" hint={`When you open the app, Skynza says "${timeGreeting()}${name ? `, ${name}` : ''}!" (your name is under Skynza AI).`} />
         <Field label={`Volume · ${Math.round(p.volume * 100)}%`}>
           <input type="range" min={0} max={100} step={5} value={Math.round(p.volume * 100)} onChange={(e) => change({ volume: Number(e.target.value) / 100 })} onPointerUp={() => sfx('success')} onKeyUp={() => sfx('tick')} aria-label="Volume" />
@@ -398,7 +399,7 @@ function SkynzaNameField() {
     e.preventDefault();
     if (!v.trim()) { setSkynzaName(''); setErr(''); toast("Okay — Skynza won't use a name", 'info'); return; }
     const n = parseName(v);
-    if (!n) return setErr('That doesn\'t look like a name — just type what Skynza should call you, e.g. Sunil.');
+    if (!n) return setErr('That doesn\'t look like a name — just type what Skynza should call you, e.g. Priya.');
     setSkynzaName(n); setV(n); setErr(''); toast(`Skynza will call you ${n}`);
   };
   return (

@@ -11,37 +11,44 @@ export type Sfx =
   | 'tap' | 'tick' | 'nav' | 'tab' | 'open' | 'close' | 'toggleOn' | 'toggleOff'
   | 'success' | 'error' | 'info' | 'delete' | 'party' | 'pop' | 'lock'
   | 'robot' | 'robotHi' | 'robotBye' | 'send' | 'receive' | 'think' | 'babble' | 'worry' | 'micOn' | 'micOff'
-  | 'whoosh' | 'land' | 'sparkle' | 'coin' | 'type' | 'dive';
+  | 'whoosh' | 'land' | 'sparkle' | 'coin' | 'type' | 'dive'
+  | 'hover' | 'hoverNav' | 'hoverCard' | 'hoverKey' | 'robotPeek' | 'count' | 'fill' | 'ripple' | 'nudge' | 'prev' | 'next';
 
 interface Opt { i?: number; n?: number }
 type Maker = (c: AudioContext, out: AudioNode, t: number, o: Opt) => void;
 
 // ------------------------------------------------------------------ preferences (this device only)
 
-const KEY = { sfx: 'skynza-sfx', greet: 'skynza-greet', volume: 'skynza-volume' } as const;
+const KEY = { sfx: 'skynza-sfx', fx: 'skynza-fx', greet: 'skynza-greet', volume: 'skynza-volume' } as const;
 const mem = new Map<string, string>(); // used when storage is blocked
 const store = {
   get(k: string): string | null { try { return localStorage.getItem(k); } catch { return mem.get(k) ?? null; } },
   set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { mem.set(k, v); } },
 };
 
-export interface SoundPrefs { sfx: boolean; greet: boolean; volume: number }
+/** sfx: all sound effects · fx: the hover and animation sounds · greet: the spoken hello · volume 0..1 */
+export interface SoundPrefs { sfx: boolean; fx: boolean; greet: boolean; volume: number }
+let prefsCache: SoundPrefs | null = null; // read on every hover, so kept in memory
 
-/** Sound effects on, spoken greeting on, volume 0..1 (80% unless changed). */
+/** Everything on, volume 80%, unless changed in Settings. */
 export function soundPrefs(): SoundPrefs {
+  if (prefsCache) return prefsCache;
   const v = store.get(KEY.volume);
   const n = Number(v);
-  return {
+  return (prefsCache = {
     sfx: store.get(KEY.sfx) !== '0',
+    fx: store.get(KEY.fx) !== '0',
     greet: store.get(KEY.greet) !== '0',
     volume: v === null || v === '' || !Number.isFinite(n) ? 0.8 : Math.max(0, Math.min(1, n)),
-  };
+  });
 }
 
 export function setSoundPrefs(p: Partial<SoundPrefs>) {
   if (p.sfx !== undefined) store.set(KEY.sfx, p.sfx ? '1' : '0');
+  if (p.fx !== undefined) store.set(KEY.fx, p.fx ? '1' : '0');
   if (p.greet !== undefined) store.set(KEY.greet, p.greet ? '1' : '0');
   if (p.volume !== undefined) store.set(KEY.volume, String(Math.max(0, Math.min(1, p.volume))));
+  prefsCache = null;
   if (ctx && master) master.gain.setTargetAtTime(soundPrefs().volume * BOOST, ctx.currentTime, 0.02);
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('skynza-sound'));
 }
@@ -176,6 +183,14 @@ function twinkles(c: AudioContext, out: AudioNode, t: number, n: number, vol = 0
   for (let k = 0; k < n; k++) { bell(c, out, at, pick(SPARK), vol, rnd(0.18, 0.32)); at += rnd(0.035, 0.065); }
 }
 
+/** Sends a sound to the left (-1) or right (+1) speaker. */
+function pan(c: AudioContext, out: AudioNode, p: number): AudioNode {
+  if (typeof c.createStereoPanner !== 'function') return out;
+  const n = c.createStereoPanner();
+  n.pan.value = p; n.connect(out);
+  return n;
+}
+
 // ------------------------------------------------------------------ the sounds
 
 const MAKERS: Record<Sfx, Maker> = {
@@ -267,14 +282,65 @@ const MAKERS: Record<Sfx, Maker> = {
     tone(c, o, t, { f: 1200, f2: 300, glide: 0.7, dur: 0.7, vol: 0.03 });
     tone(c, o, t + 0.8, { f: 360, f2: 980, glide: 0.05, dur: 0.07, vol: 0.08 });
   },
+
+  // hovering (the mouse moving onto something that lifts, glows or tilts)
+  hover: (c, o, t, { i = 0 }) => { // a soft glassy blip; neighbours get neighbouring notes
+    const f = PENTA[5 + (i % 6)];
+    tone(c, o, t, { f, f2: f * 0.985, dur: 0.045, vol: 0.035 });
+    tone(c, o, t, { f: f * 2, dur: 0.02, vol: 0.008 });
+  },
+  hoverNav: (c, o, t, { i = 0 }) => { // the menu item's own note, softly: sweeping the menu plays a harp run
+    const f = PENTA[((i % PENTA.length) + PENTA.length) % PENTA.length];
+    tone(c, o, t, { f, dur: 0.11, vol: 0.045 });
+    tone(c, o, t, { f: f * 2, dur: 0.05, vol: 0.012 });
+  },
+  hoverCard: (c, o, t, { i = 0 }) => { // an airy lift for cards, tiles and wallets
+    const f = PENTA[2 + (i % 6)];
+    hiss(c, o, t, { dur: 0.09, vol: 0.016, from: 900, to: 3200, attack: 0.03 });
+    tone(c, o, t, { f, dur: 0.16, vol: 0.03, attack: 0.012 });
+    tone(c, o, t, { f: f * 1.5, dur: 0.12, vol: 0.012, attack: 0.012, type: 'triangle' });
+  },
+  hoverKey: (c, o, t, { i = 0 }) => { // calendar days: one marimba note per weekday
+    const f = PENTA[3 + (i % 7)];
+    tone(c, o, t, { f, dur: 0.07, vol: 0.04 });
+    tone(c, o, t, { f: f * 4, dur: 0.015, vol: 0.01 });
+  },
+  robotPeek: (c, o, t) => { // Skynza notices you: a curious "bwee-dip?"
+    blip(c, o, t, 880, 1174.66, 0.05, 0.03);
+    blip(c, o, t + 0.07, 1318.51, 1760, 0.06, 0.03);
+  },
+
+  // other effects
+  count: (c, o, t) => { // money counting up: quick ticks that slow down like the numbers, then a tiny "ting"
+    const n = 9;
+    for (let j = 1; j <= n; j++) tone(c, o, t + 0.72 * (1 - Math.pow(1 - j / n, 1 / 3)), { f: 1800 + j * 60, dur: 0.012, vol: 0.018, type: 'triangle', attack: 0.002 });
+    bell(c, o, t + 0.74, 2637.02, 0.025, 0.25);
+  },
+  fill: (c, o, t) => { // progress bars growing
+    hiss(c, o, t, { dur: 0.8, vol: 0.018, from: 400, to: 3500, q: 1.2, attack: 0.4 });
+    tone(c, o, t, { f: 392, f2: 784, glide: 0.8, dur: 0.8, vol: 0.02, attack: 0.3 });
+  },
+  ripple: (c, o, t) => { for (let k = 0; k < 7; k++) tone(c, o, t + k * 0.045, { f: PENTA[3 + k], dur: 0.06, vol: 0.02 }); }, // calendar days rolling in
+  nudge: (c, o, t) => { bell(c, o, t, 1318.51, 0.045, 0.35); bell(c, o, t + 0.12, 1567.98, 0.045, 0.5); }, // Skynza's speech bubble pops up
+  prev: (c, o, t) => { const p = pan(c, o, -0.6); hiss(c, p, t, { dur: 0.16, vol: 0.04, from: 3000, to: 700, attack: 0.03 }); tone(c, p, t, { f: 987.77, f2: 659.25, dur: 0.1, vol: 0.035 }); },
+  next: (c, o, t) => { const p = pan(c, o, 0.6); hiss(c, p, t, { dur: 0.16, vol: 0.04, from: 700, to: 3000, attack: 0.03 }); tone(c, p, t, { f: 659.25, f2: 987.77, dur: 0.1, vol: 0.035 }); },
 };
 
 export const SFX_NAMES = Object.keys(MAKERS) as Sfx[];
 
 // ------------------------------------------------------------------ playing
 
-const GAP: Partial<Record<Sfx, number>> = { type: 22, tick: 25, tap: 30, coin: 60, babble: 120, robot: 220, think: 300 };
-const MINOR = new Set<Sfx>(['tap', 'tick', 'open', 'close', 'type']); // these stay quiet right after a more specific sound
+const GAP: Partial<Record<Sfx, number>> = {
+  type: 22, tick: 25, tap: 30, coin: 60, babble: 120, robot: 220, think: 300,
+  hover: 25, hoverNav: 25, hoverKey: 25, hoverCard: 40, robotPeek: 250, count: 700, fill: 600, ripple: 400, nudge: 1000,
+};
+const HOVERS: Sfx[] = ['hover', 'hoverNav', 'hoverCard', 'hoverKey', 'robotPeek'];
+/** The "Hover and animation sounds" setting turns these off. */
+const FX = new Set<Sfx>([...HOVERS, 'count', 'fill', 'ripple']);
+/** Stay quiet right after a more specific sound (a menu note, a chime…), and never count as one. */
+const MINOR = new Set<Sfx>(['tap', 'tick', 'open', 'close', ...HOVERS]);
+/** Play alongside everything else: they never replace a click's tap and never silence the sounds above. */
+const BACKGROUND = new Set<Sfx>(['type', 'count', 'fill', 'ripple', 'nudge', ...HOVERS]);
 const lastAt = new Map<Sfx, number>();
 let lastSpecific = -1e9;
 let pendingTap: ReturnType<typeof setTimeout> | null = null;
@@ -291,15 +357,16 @@ function note(what: string, played: boolean) {
 
 /** Play a sound effect. Returns false when sounds are off, not allowed yet, or the same sound just played. */
 export function sfx(name: Sfx, o: Opt = {}): boolean {
-  if (name !== 'type' && pendingTap) { clearTimeout(pendingTap); pendingTap = null; } // a specific sound replaces the plain click
-  if (!soundPrefs().sfx || !(name in MAKERS)) return false;
+  if (!BACKGROUND.has(name) && pendingTap) { clearTimeout(pendingTap); pendingTap = null; } // a specific sound replaces the plain click
+  const p = soundPrefs();
+  if (!p.sfx || (FX.has(name) && !p.fx) || !(name in MAKERS)) return false;
   const c = engine();
   if (!c || !master) { note(name, false); return false; }
   const t0 = now(); // after engine(): starting the audio engine the first time can take a while
   if (t0 - (lastAt.get(name) ?? -1e9) < (GAP[name] ?? 40)) return false;
-  if (MINOR.has(name) && name !== 'type' && t0 - lastSpecific < 180) return false;
+  if (MINOR.has(name) && t0 - lastSpecific < 180) return false;
   lastAt.set(name, t0);
-  if (!MINOR.has(name)) lastSpecific = t0;
+  if (!MINOR.has(name) && !BACKGROUND.has(name)) lastSpecific = t0;
   try { MAKERS[name](c, master, c.currentTime + 0.01, o); } catch { return false; }
   note(name, true);
   return true;
@@ -328,6 +395,82 @@ export function installSoundEffects() {
   for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const) document.addEventListener(ev, wake, { capture: true, passive: true });
   document.addEventListener('click', onClick, true);
   document.addEventListener('change', onChange, true);
+  document.addEventListener('pointerover', onHover, { capture: true, passive: true });
+  document.addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, { capture: true, passive: true });
+  document.addEventListener('pointerout', (e) => { if (!e.relatedTarget) hovered = null; }, { passive: true }); // left the window
+  window.addEventListener('storage', (e) => { if (!e.key || e.key.startsWith('skynza-')) prefsCache = null; }); // changed in another tab
+}
+
+// ------------------------------------------------------------------ hovering (mouse only)
+
+/** Everything that lifts, glows or tilts when the mouse is over it (see the :hover rules in styles.css). */
+const HOVERABLE = [
+  '[data-sfx]', 'button', 'a[href]', '[role="button"]', '[role="tab"]', '[role="radio"]', 'summary', 'label.toggle',
+  '.card', '.stat', '.wallet', '.goal-card', '.hero', '.cal-d', '.txrow-b', '.table tbody tr', '.legend-row',
+  '.link-row', '.iou-row', '.ppl-tile', '.alert-pill', '.pay-opt', '.logo.coin',
+].join(', ');
+const CARDISH = '.card, .stat, .wallet, .goal-card, .hero, .ppl-tile';
+let hovered: Element | null = null;
+let lastHover = -1e9;
+let mx = -1, my = -1; // where the mouse was last seen
+
+/** Where the element sits among its neighbours, so moving along a list or row plays a scale. */
+function siblingIndex(el: Element) {
+  let e = el; // a row wrapped in its own box uses the box's place instead
+  for (let k = 0; k < 2 && !e.previousElementSibling && !e.nextElementSibling && e.parentElement; k++) e = e.parentElement;
+  let i = 0;
+  for (let s = e.previousElementSibling; s && i < 60; s = s.previousElementSibling) i++;
+  return i;
+}
+
+/** The soft sound an element makes when the mouse moves onto it. */
+function hoverSound(el: Element): [Sfx, Opt] {
+  const spec = el.getAttribute('data-sfx') ?? '';
+  if (spec.startsWith('nav:')) return ['hoverNav', { i: Number(spec.slice(4)) || 0 }];
+  if (spec === 'robot') return ['robotPeek', {}];
+  if (el.matches('.logo.coin')) return ['coin', {}];
+  if (el.matches('.cal-d')) return ['hoverKey', { i: siblingIndex(el) % 7 }];
+  return [el.matches(CARDISH) ? 'hoverCard' : 'hover', { i: siblingIndex(el) }];
+}
+
+function onHover(e: PointerEvent) {
+  if (e.pointerType !== 'mouse' || e.buttons) return; // phones have no hover; no sounds while dragging
+  const el = (e.target as Element | null)?.closest?.(HOVERABLE) ?? null;
+  const prev = hovered;
+  hovered = el;
+  // The page moved under a mouse that stayed still (scrolling, a new page or a closed window): no sound.
+  const still = e.clientX === mx && e.clientY === my;
+  mx = e.clientX; my = e.clientY;
+  if (still || !el || el === prev || (prev && el.contains(prev))) return; // or still inside the same card, row or button
+  if ((el as HTMLButtonElement).disabled || el.closest('[data-hover="none"]')) return;
+  const p = soundPrefs();
+  if (!p.sfx || !p.fx || !audioAllowed()) return;
+  const t = now();
+  if (t - lastHover < 35) return; // a fast sweep stays a melody, not a buzz
+  lastHover = t;
+  const [name, o] = hoverSound(el);
+  sfx(name, o);
+}
+
+/** A page's menu note when the page changes without a menu click (a link, Skynza, the back button). */
+export function pageSound(i: number) {
+  if (i < 0 || now() - (lastAt.get('nav') ?? -1e9) < 600) return false; // the menu click already played it
+  return sfx('nav', { i });
+}
+
+/** Sounds for a page's entrance effects: calendar days rolling in and progress bars filling up. */
+export function pageEnterSounds() {
+  if (typeof document === 'undefined' || document.body.classList.contains('sky-welcoming')) return;
+  const page = document.querySelector('.page-anim');
+  if (!page) return;
+  if (page.querySelector('.cal-d')) setTimeout(() => sfx('ripple'), 60);
+  if (page.querySelector('.prog-f, .barlist-b span, .split span')) setTimeout(() => sfx('fill'), 150);
+}
+
+/** Money counting up on screen (one sound for all the numbers that start together). */
+export function countSound() {
+  if (typeof document === 'undefined' || document.body.classList.contains('sky-welcoming')) return;
+  sfx('count');
 }
 
 function onClick(e: MouseEvent) {

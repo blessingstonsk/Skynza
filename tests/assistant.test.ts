@@ -41,7 +41,7 @@ describe('Skynza assistant', () => {
   });
   it('asks for a name the first time, not after', () => {
     expect(opening(sample(), null)[0].text).toMatch(/call you/);
-    expect(opening(sample(), 'Sunil').some((r) => /call you/.test(r.text))).toBe(false);
+    expect(opening(sample(), 'Priya').some((r) => /call you/.test(r.text))).toBe(false);
   });
   it('flags unknown questions for AI mode', () => {
     expect(reply(sample(), 'what is the meaning of life').unknown).toBe(true);
@@ -51,8 +51,8 @@ describe('Skynza assistant', () => {
 import { parseName } from '../src/lib/assistant';
 describe('parseName', () => {
   it('keeps real names', () => {
-    expect(parseName('sunil')).toBe('Sunil');
-    expect(parseName('My name is sunil kumar')).toBe('Sunil Kumar');
+    expect(parseName('priya')).toBe('Priya');
+    expect(parseName('My name is priya rao')).toBe('Priya Rao');
     expect(parseName("hi, I'm Sherine")).toBe('Sherine');
     expect(parseName('call me Appu')).toBe('Appu');
   });

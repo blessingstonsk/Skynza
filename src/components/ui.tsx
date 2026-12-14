@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type SelectHTMLAttr
 import { inr } from '../lib/money';
 import type { BudgetLevel } from '../lib/calc';
 import { LEVEL_LABEL } from '../lib/calc';
-import { sfx } from '../lib/sound';
+import { countSound, sfx } from '../lib/sound';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -28,6 +28,7 @@ export function useCountUp(value: number, ms = 750) {
   const current = useRef(reducedMotion() ? value : 0); // the number on screen right now
   useEffect(() => {
     if (reducedMotion() || current.current === value) { current.current = value; setShown(value); return; }
+    countSound();
     const start = performance.now(), a = current.current, b = value;
     let raf = 0;
     const step = (t: number) => {

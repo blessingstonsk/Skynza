@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { UICtx, type Page, type UI } from './uiContext';
 import { useDB, useStore } from './data/store';
 import type { Transaction } from './lib/types';
@@ -10,6 +10,7 @@ import { Modal, Spinner, cx } from './components/ui';
 import { LockGate, useLock } from './components/LockGate';
 import { SkynzaChat, SkynzaWelcome, SkynzaAvatar } from './components/Skynza';
 import { useTilt3D } from './components/tilt';
+import { pageEnterSounds, pageSound } from './lib/sound';
 import Dashboard from './pages/Dashboard';
 import Transactions from './pages/Transactions';
 import BudgetPage from './pages/Budget';
@@ -93,6 +94,15 @@ function Shell() {
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
   }, []);
+
+  // Every page change plays that page's menu note (links, buttons, Skynza or the back button),
+  // then the page's entrance effects get their sounds.
+  const shownPage = useRef(page);
+  useEffect(() => {
+    if (shownPage.current !== page) pageSound(NAV.findIndex((n) => n.id === page));
+    shownPage.current = page;
+  }, [page]);
+  useEffect(() => { pageEnterSounds(); }, [page, month]);
 
   const alerts = useMemo(() => computeAlerts(db), [db]);
   const ui: UI = {
@@ -220,14 +230,14 @@ export function MonthPicker({ month, onChange }: { month: string; onChange: (m: 
   const years = useMemo(() => { const now = new Date().getFullYear(); const out = []; for (let i = now + 1; i >= now - 10; i--) out.push(i); return out; }, []);
   return (
     <div className="mpick" role="group" aria-label="Month">
-      <button type="button" className="icon-btn" onClick={() => onChange(shiftYm(month, -1))} aria-label="Previous month">‹</button>
+      <button type="button" className="icon-btn" data-sfx="prev" onClick={() => onChange(shiftYm(month, -1))} aria-label="Previous month">‹</button>
       <select aria-label="Month" value={m} onChange={(e) => onChange(`${y}-${String(e.target.value).padStart(2, '0')}`)}>
         {MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}
       </select>
       <select aria-label="Year" value={y} onChange={(e) => onChange(`${e.target.value}-${String(m).padStart(2, '0')}`)}>
         {years.map((yy) => <option key={yy} value={yy}>{yy}</option>)}
       </select>
-      <button type="button" className="icon-btn" onClick={() => onChange(shiftYm(month, 1))} aria-label="Next month">›</button>
+      <button type="button" className="icon-btn" data-sfx="next" onClick={() => onChange(shiftYm(month, 1))} aria-label="Next month">›</button>
       {month !== currentYm() && <button type="button" className="link small" onClick={() => onChange(currentYm())} title={monthLabel(currentYm())}>Today</button>}
     </div>
   );
