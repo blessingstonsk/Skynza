@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type SelectHTMLAttr
 import { inr } from '../lib/money';
 import type { BudgetLevel } from '../lib/calc';
 import { LEVEL_LABEL } from '../lib/calc';
+import { sfx } from '../lib/sound';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -96,17 +97,22 @@ export function Spinner({ label = 'Loading' }: { label?: string }) {
 
 export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const openedAt = useRef(0);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
       d.showModal();
+      sfx('open');
+      openedAt.current = Date.now();
       // React's autoFocus fires before the dialog is shown, so focus the first field explicitly.
       const f = d.querySelector<HTMLElement>('.modal-b input:not([type="checkbox"]):not([type="file"]):not([type="date"]), .modal-b textarea');
       f?.focus();
     }
-    if (!open && d.open) d.close();
+    if (!open && d.open) { d.close(); sfx('close'); }
   }, [open]);
+  // A dialog that is removed while open (e.g. the transaction form after saving) also closes with a sound.
+  useEffect(() => { const d = ref.current; return () => { if (d?.open && Date.now() - openedAt.current > 150) sfx('close'); }; }, []);
   return (
     <dialog ref={ref} className={cx('modal', wide && 'wide')} onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }} aria-label={title}>
       {open && (

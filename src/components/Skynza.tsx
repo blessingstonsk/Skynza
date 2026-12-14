@@ -12,6 +12,7 @@ import { inr } from '../lib/money';
 import { prettyDate } from '../lib/dates';
 import { methodForAccount } from './pickers';
 import { cx } from './ui';
+import { audioAllowed, greetingSpeech, say as talk, sfx, soundPrefs, speechText, unlockAudio } from '../lib/sound';
 
 // ------------------------------------------------------------------ 3D avatar
 
@@ -90,6 +91,12 @@ export function setSkynzaName(v: string) {
   ls.set(NAME_KEY, v);
   window.dispatchEvent(new CustomEvent('skynza-name', { detail: v }));
 }
+/** Skynza calls you "SK" (as asked, Dec 2026). Set once per device, so a name changed later in Settings stays. */
+export function setDefaultName() {
+  if (ls.get('skynza-name-sk')) return;
+  ls.set(NAME_KEY, 'SK');
+  ls.set('skynza-name-sk', '1');
+}
 
 /** **bold**, *italic* and line breaks — rendered as React nodes (never as raw HTML). */
 function Rich({ text }: { text: string }) {
@@ -102,21 +109,6 @@ function Rich({ text }: { text: string }) {
       {i < lines.length - 1 && <br />}
     </Fragment>
   ))}</>;
-}
-
-function speak(text: string) {
-  try {
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/\*+/g, '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/₹/g, 'rupees ').replace(/•/g, ''));
-    u.lang = 'en-IN';
-    u.rate = 1.02;
-    u.pitch = 1.1;
-    const v = synth.getVoices().find((x) => /en-IN/i.test(x.lang)) ?? synth.getVoices().find((x) => /^en/i.test(x.lang));
-    if (v) u.voice = v;
-    synth.speak(u);
-  } catch { /* speech not available */ }
 }
 
 type SR = { lang: string; interimResults: boolean; start(): void; stop(): void; onresult: (e: { results: { 0: { transcript: string } }[] }) => void; onend: () => void; onerror: () => void };
@@ -143,10 +135,15 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
     setFly({ '--fx': `${from.x - vw / 2}px`, '--fy': `${from.y - vh / 2}px`, '--tx': `${to.x - vw / 2}px`, '--ty': `${to.y - vh / 2}px` } as React.CSSProperties);
     setPhase('intro');
   }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sounds: the robot chirp on the click itself (data-sfx="robot"), sparkles as the rings burst,
+  // a "hi" as the greeting appears, and a goodbye chirp when the chat closes.
+  const lastPhase = useRef(phase);
   useEffect(() => {
+    if (lastPhase.current === 'open' && phase === 'closed') sfx('robotBye');
+    lastPhase.current = phase;
     if (phase !== 'intro') return;
-    const t = setTimeout(() => setPhase('open'), 2100);
-    return () => clearTimeout(t);
+    const t = [setTimeout(() => setPhase('open'), 2100), setTimeout(() => sfx('sparkle'), 620), setTimeout(() => sfx('robotHi'), 950)];
+    return () => t.forEach(clearTimeout);
   }, [phase]);
 
   const db = useDB();
@@ -209,7 +206,13 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
           if (b.mood === 'party') setBurst((x) => x + 1);
           setTalking(true);
           setTimeout(() => setTalking(false), Math.min(2600, 500 + b.text.length * 22));
-          if (ls.get(VOICE_KEY) === '1') speak(b.text);
+          const voiceOn = ls.get(VOICE_KEY) === '1';
+          // robot chatter as the reply pops in (just a soft ping when Skynza reads it aloud)
+          if (b.mood === 'party') sfx('party');
+          else if (b.mood === 'worry') sfx('worry');
+          else if (voiceOn) sfx('receive');
+          else sfx('babble', { n: 2 + Math.round(b.text.length / 40) });
+          if (voiceOn) void talk(speechText(b.text));
           if (b.go) {
             if (b.go === 'withdraw') {
               const bank = dbRef.current.accounts.find((a) => !a.archived && a.type === 'bank');
@@ -304,6 +307,8 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
 
   const askAI = async (text: string, fallback: () => BotReply) => {
     setTyping(true); setMood('think');
+    sfx('think');
+    const hum = setInterval(() => sfx('think'), 2400); // soft "computing" bleeps while Claude thinks
     try {
       const d = dbRef.current;
       const out = await adapter.aiChat(historyFor([...msgs, { id: '', from: 'me', text }]), aiContext(d, name ?? ''), {
@@ -319,12 +324,13 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
       setTyping(false);
       const r = fallback();
       say({ ...r, text: `⚠️ ${(e as Error).message}\n${r.text}` });
-    }
+    } finally { clearInterval(hum); }
   };
 
   const send = async (raw: string) => {
     const text = raw.trim();
     if (!text) return;
+    sfx('send');
     setInput('');
     setMsgs((m) => [...m, { id: mid(), from: 'me', text }]);
     const q = text.toLowerCase();
@@ -410,12 +416,12 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
       {!open && (
         <div className={cx('sky-launch-wrap', phase === 'intro' && 'away')}>
           {bubble && (
-            <button type="button" className="sky-bubble" onClick={onOpen}>
+            <button type="button" className="sky-bubble" data-sfx="robot" onClick={onOpen}>
               {bubble}
-              <span className="sky-bubble-x" role="button" aria-label="Dismiss" onClick={(e) => { e.stopPropagation(); setBubble(null); }}>✕</span>
+              <span className="sky-bubble-x" role="button" aria-label="Dismiss" data-sfx="close" onClick={(e) => { e.stopPropagation(); setBubble(null); }}>✕</span>
             </button>
           )}
-          <button ref={launchRef} type="button" className={cx('sky-launch', bubble && 'has-news')} onClick={onOpen} aria-label="Chat with Skynza">
+          <button ref={launchRef} type="button" className={cx('sky-launch', bubble && 'has-news')} data-sfx="robot" onClick={onOpen} aria-label="Chat with Skynza">
             <SkynzaAvatar mood={bubble ? 'wave' : 'happy'} size={54} />
           </button>
         </div>
@@ -432,7 +438,7 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
             {aiAvail && (
               <button type="button" className={cx('chip sm', aiOn && 'on')} onClick={() => { const v = !aiOn; setAiOn(v); ls.set(AI_KEY, v ? '1' : '0'); toast(v ? 'AI mode on — questions I don\'t know go to Claude' : 'AI mode off — everything stays on this device', 'info'); }} title="Send questions I can't answer to Claude AI">✨ AI</button>
             )}
-            <button type="button" className={cx('icon-btn', voice && 'on')} aria-pressed={voice} onClick={() => { const v = !voice; setVoice(v); ls.set(VOICE_KEY, v ? '1' : '0'); if (!v) window.speechSynthesis?.cancel(); }} aria-label={voice ? 'Mute Skynza' : 'Let Skynza speak'} title={voice ? 'Mute' : 'Speak replies'}>{voice ? '🔊' : '🔈'}</button>
+            <button type="button" className={cx('icon-btn', voice && 'on')} aria-pressed={voice} data-sfx={voice ? 'toggleOff' : 'toggleOn'} onClick={() => { const v = !voice; setVoice(v); ls.set(VOICE_KEY, v ? '1' : '0'); if (!v) window.speechSynthesis?.cancel(); }} aria-label={voice ? 'Mute Skynza' : 'Let Skynza speak'} title={voice ? 'Mute' : 'Speak replies'}>{voice ? '🔊' : '🔈'}</button>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Close chat">✕</button>
           </header>
 
@@ -502,7 +508,7 @@ export function SkynzaChat({ open: wanted, onOpen, onClose }: { open: boolean; o
           </div>
 
           <form className="sky-in" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
-            {hasMic && <button type="button" className={cx('icon-btn sky-mic', listening && 'on')} onClick={toggleMic} aria-label={listening ? 'Stop listening' : 'Speak to Skynza'}>🎤</button>}
+            {hasMic && <button type="button" className={cx('icon-btn sky-mic', listening && 'on')} data-sfx={listening ? 'micOff' : 'micOn'} onClick={toggleMic} aria-label={listening ? 'Stop listening' : 'Speak to Skynza'}>🎤</button>}
             <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} placeholder={askingName ? 'Your name…' : listening ? 'Listening…' : 'Ask, or say "spent 50 on tea"'} aria-label="Message Skynza" autoComplete="off" maxLength={500} />
             <button type="submit" className="btn primary sky-send" disabled={!input.trim()} aria-label="Send">➤</button>
           </form>
@@ -534,8 +540,10 @@ const WELCOME_KEY = 'skynza-welcomed';
 
 /**
  * Plays once each time the app is opened (per browser tab session): Skynza flies in, waves,
- * greets you by name with a one-line money check, then flies down into its corner button.
- * Tap anywhere or press any key to skip. Calmer version for people who prefer reduced motion.
+ * says "Good morning, SK!" out loud with a one-line money check, then flies down into its corner
+ * button. Tap anywhere or press any key to skip. Calmer version for people who prefer reduced motion.
+ * Browsers only allow sound after a tap, so when the app opens without one (no login screen),
+ * a "Tap for sound" button turns it on.
  */
 export function SkynzaWelcome() {
   const db = useDB();
@@ -546,6 +554,19 @@ export function SkynzaWelcome() {
   const [typed, setTyped] = useState(0);
   const calm = useMemo(reduced, []);
   const name = useMemo(() => getSkynzaName() || '', []);
+  const prefs = useMemo(soundPrefs, []);
+  const [needTap, setNeedTap] = useState(() => !audioAllowed() && (prefs.sfx || prefs.greet));
+  const [listen, setListen] = useState(0); // bumped by "Tap for sound": a little more time to hear the hello
+  const [speaking, setSpeaking] = useState(false);
+  const spoken = useRef(false);
+  /** Say "Good morning, S K!" out loud: once, and only when the page may make sound. */
+  const greet = useCallback(() => {
+    if (spoken.current || !prefs.greet || !audioAllowed()) return;
+    spoken.current = true;
+    void talk(greetingSpeech(new Date(), name));
+    setSpeaking(true);
+    setTimeout(() => setSpeaking(false), 1700);
+  }, [prefs, name]);
   const hello = `${timeGreeting()}${name ? `, ${name}` : ''}! 👋`;
   const letters = useMemo(() => Array.from(hello), [hello]); // whole characters, so the emoji never splits
   const line = useMemo(() => {
@@ -563,11 +584,31 @@ export function SkynzaWelcome() {
     try { sessionStorage.setItem(WELCOME_KEY, '1'); } catch { /* private mode */ }
     document.body.classList.add('sky-welcoming');
     const t = phase === 'in' ? setTimeout(() => setPhase('hello'), calm ? 300 : 1150)
-      : phase === 'hello' ? setTimeout(() => setPhase('out'), calm ? 2200 : 2600)
+      : phase === 'hello' ? setTimeout(() => setPhase('out'), listen ? 2400 : calm ? 2200 : 2600)
       : setTimeout(() => setPhase('done'), calm ? 400 : 900);
     return () => clearTimeout(t);
-  }, [phase, calm]);
+  }, [phase, calm, listen]);
   useEffect(() => { if (phase === 'done') document.body.classList.remove('sky-welcoming'); }, [phase]);
+
+  // Sounds: a whoosh as Skynza flies in, a sparkly landing with coin clinks, the spoken hello,
+  // and a dive into the corner button.
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const at = (ms: number, f: () => void) => { timers.push(setTimeout(f, ms)); };
+    if (phase === 'in') sfx(calm ? 'sparkle' : 'whoosh');
+    else if (phase === 'hello') {
+      sfx('land');
+      if (!calm) { [150, 340, 580].forEach((ms) => at(ms, () => sfx('coin'))); at(900, () => sfx('pop')); }
+      at(calm ? 50 : 220, greet);
+    } else if (phase === 'out') { sfx(calm ? 'close' : 'dive'); greet(); } // skipped before the hello? say it on the way out
+    return () => timers.forEach(clearTimeout);
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const turnOnSound = () => {
+    unlockAudio();
+    setNeedTap(false);
+    if (phase === 'hello') { sfx('land'); greet(); setListen((x) => x + 1); } else sfx('sparkle');
+  };
 
   // Before flying out, aim at the corner button.
   useEffect(() => {
@@ -578,13 +619,20 @@ export function SkynzaWelcome() {
     setFly({ '--tx': `${r.left + r.width / 2 - window.innerWidth / 2}px`, '--ty': `${r.top + r.height / 2 - window.innerHeight / 2}px` } as React.CSSProperties);
   }, [phase]);
 
-  // Type the greeting out, letter by letter.
+  // Type the greeting out, letter by letter (with soft key ticks when Skynza isn't saying it).
   useEffect(() => {
     if (phase !== 'hello') return;
     if (calm) { setTyped(letters.length); return; }
-    const iv = setInterval(() => setTyped((n) => { if (n >= letters.length) { clearInterval(iv); return n; } return n + 1; }), 38);
+    const ticks = !prefs.greet;
+    let n = 0;
+    const iv = setInterval(() => {
+      n += 1;
+      setTyped(n);
+      if (ticks && letters[n - 1]?.trim()) sfx('type');
+      if (n >= letters.length) clearInterval(iv);
+    }, 38);
     return () => clearInterval(iv);
-  }, [phase, letters, calm]);
+  }, [phase, letters, calm, prefs]);
 
   // Any key skips.
   useEffect(() => {
@@ -601,11 +649,14 @@ export function SkynzaWelcome() {
       <div className="sky-w-trail" aria-hidden>{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</div>
       <div className="sky-w-ring" aria-hidden><i /><i /></div>
       <div className="sky-w-coins" aria-hidden>{Array.from({ length: 10 }, (_, i) => <i key={i} style={{ '--a': `${i * 36}deg`, '--r': `${120 + (i % 3) * 40}px` } as React.CSSProperties}>₹</i>)}</div>
-      <div className="sky-w-av"><SkynzaAvatar mood={phase === 'hello' ? 'wave' : 'happy'} talking={phase === 'hello' && typed < letters.length} size={140} /></div>
+      <div className="sky-w-av"><SkynzaAvatar mood={phase === 'hello' ? 'wave' : 'happy'} talking={phase === 'hello' && (typed < letters.length || speaking)} size={140} /></div>
       <div className="sky-w-say" aria-live="polite">
         <div className="sky-w-hello">{letters.slice(0, typed).join('') || '\u00a0'}<span className="sky-w-caret" aria-hidden /></div>
         <div className="sky-w-line">{line}</div>
       </div>
+      {needTap && phase !== 'out' && (
+        <button type="button" className="sky-w-sound" data-sfx="none" onClick={(e) => { e.stopPropagation(); turnOnSound(); }}>🔊 Tap for sound</button>
+      )}
       <button type="button" className="sky-w-skip" onClick={(e) => { e.stopPropagation(); setPhase('out'); }}>Skip</button>
     </div>
   );

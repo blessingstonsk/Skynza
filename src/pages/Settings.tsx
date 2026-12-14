@@ -10,7 +10,8 @@ import { SERIES, uid } from '../lib/defaults';
 import { checkPassword, createLock, forgetDevice, passwordProblem, rememberedCount, touchSession } from '../lib/lock';
 import { useLock } from '../components/LockGate';
 import { getSkynzaName, setSkynzaName } from '../components/Skynza';
-import { parseName } from '../lib/assistant';
+import { parseName, timeGreeting } from '../lib/assistant';
+import { greetingSpeech, say, setSoundPrefs, sfx, soundPrefs, type SoundPrefs } from '../lib/sound';
 
 type Tab = 'general' | 'skynza' | 'security' | 'categories' | 'import' | 'backup' | 'alerts' | 'privacy';
 const GROUPS: { value: CategoryGroup; label: string }[] = [
@@ -30,7 +31,7 @@ export default function SettingsPage() {
           <button key={v} role="tab" aria-selected={tab === v} className={cx(tab === v && 'on')} onClick={() => setTab(v)}>{l}</button>
         ))}
       </div>
-      {tab === 'general' && <General />}
+      {tab === 'general' && <><General /><Sounds /></>}
       {tab === 'categories' && <Categories />}
       {tab === 'import' && <ImportPanel />}
       {tab === 'backup' && <Backup />}
@@ -52,6 +53,37 @@ function General() {
         <Field label="Show upcoming bills for the next (days)"><input type="number" min={1} max={60} value={db.settings.upcomingDays} onChange={(e) => saveSettings({ upcomingDays: Math.max(1, Math.min(60, Number(e.target.value) || 7)) })} /></Field>
         <p className="muted small">Currency: Indian Rupee (₹), Indian number grouping (₹1,00,000). Budgets and savings target are set on the Budget page.</p>
         <p className="muted small">Tip: press <kbd>N</kbd> anywhere to quick-add an expense.</p>
+      </div>
+    </Card>
+  );
+}
+
+function Sounds() {
+  const [p, setP] = useState(soundPrefs);
+  useEffect(() => {
+    const on = () => setP(soundPrefs());
+    window.addEventListener('skynza-sound', on);
+    return () => window.removeEventListener('skynza-sound', on);
+  }, []);
+  const change = (x: Partial<SoundPrefs>) => { setSoundPrefs(x); if (x.sfx) sfx('toggleOn'); };
+  const name = getSkynzaName() || '';
+  const tune = () => [0, 2, 4, 7, 9].forEach((i, k) => setTimeout(() => sfx('nav', { i }), k * 150));
+  return (
+    <Card title="Sounds">
+      <div className="form">
+        <Toggle checked={p.sfx} onChange={(v) => change({ sfx: v })} label="Sound effects" hint="Clicks, a little tune on the menu, chimes when you save, and Skynza's robot beeps." />
+        <Toggle checked={p.greet} onChange={(v) => change({ greet: v })} label="Say hello out loud" hint={`When you open the app, Skynza says "${timeGreeting()}${name ? `, ${name}` : ''}!" (your name is under Skynza AI).`} />
+        <Field label={`Volume · ${Math.round(p.volume * 100)}%`}>
+          <input type="range" min={0} max={100} step={5} value={Math.round(p.volume * 100)} onChange={(e) => change({ volume: Number(e.target.value) / 100 })} onPointerUp={() => sfx('success')} onKeyUp={() => sfx('tick')} aria-label="Volume" />
+        </Field>
+        <div className="row gap wrap">
+          <button type="button" className="btn sm" data-sfx="robot">🤖 Robot</button>
+          <button type="button" className="btn sm" data-sfx="none" onClick={tune}>🎵 Menu tune</button>
+          <button type="button" className="btn sm" data-sfx="success">✓ Saved</button>
+          <button type="button" className="btn sm" data-sfx="coin">₹ Coin</button>
+          <button type="button" className="btn sm" data-sfx="none" onClick={() => void say(greetingSpeech(new Date(), name))}>🗣 Say hello</button>
+        </div>
+        <p className="muted small">Saved on this device only. A phone on silent may stay quiet.</p>
       </div>
     </Card>
   );

@@ -48,9 +48,10 @@ const lc = (s: string) => s.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g
 const has = (s: string, re: RegExp) => re.test(s);
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
+/** Morning 5–12, afternoon 12–5, evening 5–9, night 9 pm–5 am. */
 export function timeGreeting(d = new Date()) {
   const h = d.getHours();
-  return h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : h >= 17 && h < 21 ? 'Good evening' : 'Good night';
 }
 
 // ------------------------------------------------------------------ periods

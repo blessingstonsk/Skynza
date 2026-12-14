@@ -184,6 +184,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, tex
   width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-s); background: var(--surface); min-height: 38px;
 }
 input[type="date"] { min-width: 0; }
+input[type="range"]:not([type="checkbox"]):not([type="radio"]):not([type="file"]) { padding: 0; border: 0; background: none; min-height: 28px; accent-color: var(--brand); cursor: pointer; }
 textarea { resize: vertical; }
 input:focus, select:focus, textarea:focus { border-color: var(--brand); outline: none; box-shadow: 0 0 0 3px var(--brand-soft); }
 .toolbar select, .row > select, .mpick select, .filters select { width: auto; }
@@ -959,6 +960,12 @@ body:not(.sky-welcoming) .sky-launch-wrap { animation: launchPop .5s cubic-bezie
   color: rgba(255,255,255,.8); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.22); cursor: pointer; }
 .sky-w-skip:hover { background: rgba(255,255,255,.16); color: #fff; }
 .w-out .sky-w-skip { opacity: 0; }
+/* shown when the app opened without a tap, so the browser hasn't allowed sound yet */
+.sky-w-sound { position: absolute; left: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 4; padding: 7px 16px; border-radius: 999px; font: inherit; font-size: .85rem; font-weight: 600;
+  color: #fff; background: rgba(45, 212, 191, .2); border: 1px solid rgba(94, 234, 212, .65); cursor: pointer; animation: wSound 1.6s ease-in-out infinite; }
+.sky-w-sound:hover { background: rgba(45, 212, 191, .34); }
+@keyframes wSound { 0%, 100% { box-shadow: 0 0 0 0 rgba(94, 234, 212, .5); } 60% { box-shadow: 0 0 0 10px rgba(94, 234, 212, 0); } }
+.sky-welcome.calm .sky-w-sound { animation: none; }
 
 /* gentler version for reduced motion: just fade in and out */
 .sky-welcome.calm::after, .sky-welcome.calm .sky-w-stars i, .sky-welcome.calm .sky-w-trail, .sky-welcome.calm .sky-w-ring, .sky-welcome.calm .sky-w-coins { display: none; animation: none; }

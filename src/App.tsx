@@ -111,15 +111,15 @@ function Shell() {
         <aside className="side" aria-label="Main navigation">
           <div className="brand"><span className="logo coin" aria-hidden><span className="coin-f">₹</span><span className="coin-b">S</span></span><span><span className="brand-n">Skynza</span><span className="brand-t">Track every rupee. Grow every month.</span></span></div>
           <nav>
-            {NAV.map((n) => (
-              <a key={n.id} href={`#${n.id}`} className={cx('nav-i', page === n.id && 'on')} aria-current={page === n.id ? 'page' : undefined} onClick={(e) => { e.preventDefault(); ui.go(n.id); }}>
+            {NAV.map((n, i) => (
+              <a key={n.id} href={`#${n.id}`} data-sfx={`nav:${i}`} className={cx('nav-i', page === n.id && 'on')} aria-current={page === n.id ? 'page' : undefined} onClick={(e) => { e.preventDefault(); ui.go(n.id); }}>
                 <span className="nav-ic" aria-hidden>{n.icon}</span>{n.label}
               </a>
             ))}
           </nav>
-          <button type="button" className="sky-nav" onClick={() => setSky(true)}><SkynzaAvatar size={30} /><span><b>Ask Skynza</b><span className="muted small block">Your money buddy</span></span></button>
+          <button type="button" className="sky-nav" data-sfx="robot" onClick={() => setSky(true)}><SkynzaAvatar size={30} /><span><b>Ask Skynza</b><span className="muted small block">Your money buddy</span></span></button>
           <div className="side-f muted small">
-            {lockOn && <button type="button" className="btn sm ghost logout" onClick={lock}>⎋ Log out</button>}
+            {lockOn && <button type="button" className="btn sm ghost logout" data-sfx="lock" onClick={lock}>⎋ Log out</button>}
             <span>{adapter.kind === 'sheets' ? '🔒 Saved to your Google Sheet' : '⚠️ Local mode — data stays in this browser'}</span>
           </div>
         </aside>
@@ -130,9 +130,9 @@ function Shell() {
             <h1>{title}</h1>
             {monthScoped && <div className="top-month"><MonthPicker month={month} onChange={setMonth} /></div>}
             <div className="top-r">
-              {lockOn && <button type="button" className="icon-btn lock-now" onClick={lock} aria-label="Log out" title="Log out">⎋</button>}
+              {lockOn && <button type="button" className="icon-btn lock-now" data-sfx="lock" onClick={lock} aria-label="Log out" title="Log out">⎋</button>}
               <span className={cx('sync', syncing > 0 && 'on')} aria-live="polite">{syncing > 0 ? 'Saving…' : ''}</span>
-              <button type="button" className="icon-btn bell" onClick={() => setBell(true)} aria-label={`Alerts (${alerts.length})`}>
+              <button type="button" className="icon-btn bell" data-sfx="info" onClick={() => setBell(true)} aria-label={`Alerts (${alerts.length})`}>
                 🔔{alerts.length > 0 && <span className={cx('dot', alerts.some((a) => a.level === 'bad') && 'bad')}>{alerts.length}</span>}
               </button>
             </div>
@@ -144,21 +144,21 @@ function Shell() {
           </div>
         </main>
 
-        <button type="button" className="fab" onClick={() => setQuick(true)} aria-label="Quick add expense (N)">＋</button>
+        <button type="button" className="fab" data-sfx="pop" onClick={() => setQuick(true)} aria-label="Quick add expense (N)">＋</button>
 
         <nav className="bottom" aria-label="Main navigation">
           {MOBILE_MAIN.map((id) => {
             const n = NAV.find((x) => x.id === id)!;
-            return <button key={id} type="button" className={cx(page === id && 'on')} aria-current={page === id ? 'page' : undefined} onClick={() => ui.go(id)}><span aria-hidden>{n.icon}</span>{n.label}</button>;
+            return <button key={id} type="button" data-sfx={`nav:${NAV.indexOf(n)}`} className={cx(page === id && 'on')} aria-current={page === id ? 'page' : undefined} onClick={() => ui.go(id)}><span aria-hidden>{n.icon}</span>{n.label}</button>;
           })}
           <button type="button" className={cx(!MOBILE_MAIN.includes(page) && 'on')} onClick={() => setMore(true)}><span aria-hidden>⋯</span>More</button>
         </nav>
 
         <Modal open={more} onClose={() => setMore(false)} title="More">
           <div className="more-grid">
-            <button type="button" className="more-i" onClick={() => { setMore(false); setSky(true); }}><span aria-hidden>💬</span>Ask Skynza</button>
+            <button type="button" className="more-i" data-sfx="robot" onClick={() => { setMore(false); setSky(true); }}><span aria-hidden>💬</span>Ask Skynza</button>
             {NAV.filter((n) => !MOBILE_MAIN.includes(n.id)).map((n) => (
-              <button key={n.id} type="button" className={cx('more-i', page === n.id && 'on')} onClick={() => ui.go(n.id)}><span aria-hidden>{n.icon}</span>{n.label}</button>
+              <button key={n.id} type="button" data-sfx={`nav:${NAV.indexOf(n)}`} className={cx('more-i', page === n.id && 'on')} onClick={() => ui.go(n.id)}><span aria-hidden>{n.icon}</span>{n.label}</button>
             ))}
           </div>
         </Modal>
@@ -189,7 +189,7 @@ function Shell() {
           {toasts.map((t) => (
             <div key={t.id} className={cx('toast', `to-${t.tone}`)}>
               <span>{t.text}</span>
-              {t.undo && <button type="button" className="link" onClick={() => { t.undo!(); dismissToast(t.id); }}>Undo</button>}
+              {t.undo && <button type="button" className="link" data-sfx="pop" onClick={() => { t.undo!(); dismissToast(t.id); }}>Undo</button>}
               <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>✕</button>
             </div>
           ))}

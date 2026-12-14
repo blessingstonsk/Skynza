@@ -5,6 +5,7 @@ import {
   recordFail, rememberDevice, sessionValid, touchSession,
 } from '../lib/lock';
 import { Spinner } from './ui';
+import { sfx } from '../lib/sound';
 
 interface LockApi { lock: () => void; enabled: boolean; remembered: boolean }
 const LockCtx = createContext<LockApi>({ lock: () => {}, enabled: false, remembered: false });
@@ -131,6 +132,7 @@ function Login({ onUnlock }: { onUnlock: (remember: boolean) => Promise<void> })
     const ok = await checkPassword(pw, db.settings);
     if (ok) { clearFails(); await onUnlock(remember); return; }
     setBusy(false);
+    sfx('error');
     const f = recordFail();
     setPw(''); setNow(Date.now());
     setErr(f.until > Date.now() ? 'Too many wrong tries. Please wait.' : `Wrong password. ${5 - (f.count % 5)} tries left before a short wait.`);

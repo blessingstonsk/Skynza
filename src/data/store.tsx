@@ -5,6 +5,7 @@ import { uid } from '../lib/defaults';
 import { emiSplit, spendCheck } from '../lib/calc';
 import { nextOccurrence, today, ym } from '../lib/dates';
 import { round2 } from '../lib/money';
+import { sfx } from '../lib/sound';
 
 type Rec = { id: string };
 export interface Toast { id: string; text: string; tone: 'ok' | 'err' | 'info'; undo?: () => void }
@@ -52,6 +53,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const toast = useCallback((text: string, tone: Toast['tone'] = 'ok', undo?: () => void) => {
+    sfx(undo ? 'delete' : tone === 'err' ? 'error' : tone === 'info' ? 'info' : 'success'); // only "delete" toasts offer Undo
     const id = uid('t');
     setToasts((t) => [...t.slice(-2), { id, text, tone, undo }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), undo ? 7000 : tone === 'err' ? 8000 : 3500);
