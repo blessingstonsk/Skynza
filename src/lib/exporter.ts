@@ -1,7 +1,5 @@
-import * as XLSX from 'xlsx';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import type { DB, Transaction } from './types';
+import { loadLib } from './lazy';
 import { indexDB, type Index } from './calc';
 
 export function download(filename: string, data: BlobPart, mime: string) {
@@ -54,7 +52,10 @@ export function exportCSV(filename: string, rows: Record<string, unknown>[]) {
   download(filename, toCSV(rows), 'text/csv;charset=utf-8');
 }
 
-export function exportXLSX(filename: string, sheets: Record<string, Record<string, unknown>[]>) {
+/** Excel export. The Excel tool is fetched the first time (see lazy.ts); false if it couldn't be. */
+export async function exportXLSX(filename: string, sheets: Record<string, Record<string, unknown>[]>): Promise<boolean> {
+  let XLSX;
+  try { XLSX = await loadLib('xlsx'); } catch { return false; } // the loader has already said what went wrong
   const wb = XLSX.utils.book_new();
   for (const [name, rows] of Object.entries(sheets)) {
     const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ '': 'No data' }]);
@@ -64,11 +65,12 @@ export function exportXLSX(filename: string, sheets: Record<string, Record<strin
   }
   const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   download(filename, out, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  return true;
 }
 
 export function exportAllXLSX(db: DB) {
   const idx = indexDB(db);
-  exportXLSX(`expense-tracker-${new Date().toISOString().slice(0, 10)}.xlsx`, {
+  return exportXLSX(`expense-tracker-${new Date().toISOString().slice(0, 10)}.xlsx`, {
     Transactions: txnRows(db, db.transactions, idx),
     Categories: db.categories.map((c) => ({ Name: c.name, Type: c.type, Parent: c.parentId ? idx.cat.get(c.parentId)?.name : '', Nature: c.nature, Group: c.group, Archived: c.archived ? 'Yes' : '' })),
     Accounts: db.accounts.map((a) => ({ Name: a.name, Type: a.type, 'Opening Balance': a.openingBalance, 'Credit Limit': a.creditLimit || '', 'Due Day': a.dueDay || '' })),
@@ -88,7 +90,10 @@ export function exportJSON(db: DB) {
 
 /** Plain-text PDF report. Amounts use "Rs." because the built-in PDF fonts have no ₹ glyph. */
 export interface PdfSection { title: string; rows?: [string, string][]; table?: { head: string[]; body: (string | number)[][] } }
-export function exportPDF(filename: string, title: string, subtitle: string, sections: PdfSection[]) {
+export async function exportPDF(filename: string, title: string, subtitle: string, sections: PdfSection[]): Promise<boolean> {
+  let pdf;
+  try { pdf = await loadLib('pdf'); } catch { return false; } // the loader has already said what went wrong
+  const { jsPDF, autoTable } = pdf;
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
   doc.setFont('helvetica', 'bold');
@@ -122,6 +127,7 @@ export function exportPDF(filename: string, title: string, subtitle: string, sec
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 26;
   }
   doc.save(filename);
+  return true;
 }
 
 export const pdfMoney = (n: number) => `Rs. ${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n)}`;

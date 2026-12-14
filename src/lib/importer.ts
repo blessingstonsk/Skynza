@@ -7,8 +7,9 @@
  *  2. A plain table with a header row (Date, Type, Category, Description, Amount, ...) — including
  *     CSV/Excel exports from this app.
  */
-import * as XLSX from 'xlsx';
+import type * as XLSX from 'xlsx';
 import type { DB, Transaction, TxnType } from './types';
+import { loadLib, type Xlsx } from './lazy';
 import { suggestCategory } from './smart';
 import { MONTHS, pad, daysInMonth } from './dates';
 import { toP, round2 } from './money';
@@ -33,13 +34,16 @@ export interface ImportRow {
 }
 
 const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
+/** The Excel tool, fetched on first use (see lazy.ts) and set by parseWorkbook. */
+let X: Xlsx;
+
 const normKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 function cellDate(v: unknown): Date | null {
   // Snap to the nearest calendar day (Excel dates can arrive a few seconds before midnight).
   if (v instanceof Date && !isNaN(v.getTime())) { const d = new Date(v.getTime() + 43200000); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
   if (typeof v === 'number' && v > 20000 && v < 80000) {
-    const d = XLSX.SSF.parse_date_code(v);
+    const d = X.SSF.parse_date_code(v);
     return d ? new Date(d.y, d.m - 1, d.d) : null;
   }
   if (typeof v === 'string') {
@@ -79,7 +83,7 @@ interface RawRow { date: string; type: TxnType; label: string; amount: number; s
 // ---------------------------------------------------------------- layout 1: day blocks
 
 function parseDayBlocks(ws: XLSX.WorkSheet, name: string): RawRow[] | null {
-  const grid = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null });
+  const grid = X.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null });
   // find header row with several "Income" cells
   let hr = -1;
   for (let r = 0; r < Math.min(grid.length, 15); r++) {
@@ -137,7 +141,7 @@ const COLS: Record<string, RegExp> = {
 };
 
 function parseTable(ws: XLSX.WorkSheet, name: string): RawRow[] | null {
-  const grid = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null });
+  const grid = X.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null });
   for (let hr = 0; hr < Math.min(grid.length, 10); hr++) {
     const head = (grid[hr] ?? []).map(clean);
     const col: Record<string, number> = {};
@@ -177,12 +181,13 @@ function parseTable(ws: XLSX.WorkSheet, name: string): RawRow[] | null {
 export interface ParseResult { rows: ImportRow[]; sheets: { name: string; layout: string; count: number }[] }
 
 export async function parseFile(file: File, db: DB, defaultAccountId: string): Promise<ParseResult> {
-  const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: 'array', cellDates: false, cellFormula: false });
-  return parseWorkbook(wb, db, defaultAccountId);
+  const [buf, xlsx] = await Promise.all([file.arrayBuffer(), loadLib('xlsx')]);
+  const wb = xlsx.read(buf, { type: 'array', cellDates: false, cellFormula: false });
+  return parseWorkbook(wb, db, defaultAccountId, xlsx);
 }
 
-export function parseWorkbook(wb: XLSX.WorkBook, db: DB, defaultAccountId: string): ParseResult {
+export function parseWorkbook(wb: XLSX.WorkBook, db: DB, defaultAccountId: string, xlsx: Xlsx): ParseResult {
+  X = xlsx;
   const raw: RawRow[] = [];
   const sheets: ParseResult['sheets'] = [];
   for (const name of wb.SheetNames) {

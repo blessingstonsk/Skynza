@@ -2,6 +2,18 @@
 <html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Ask the Google Sheet for your data straight away, while the rest of the app is still
+      // loading. The app picks up the answer in SheetsAdapter.load() (src/data/adapters.ts).
+      try {
+        if (window.google && google.script && google.script.run) {
+          window.__skyEarly = new Promise(function (ok, fail) {
+            google.script.run.withSuccessHandler(ok).withFailureHandler(fail).api_loadAll();
+          });
+          window.__skyEarly.catch(function () {}); // a failure is handled when the app asks for it
+        }
+      } catch (e) { /* the app loads the data itself */ }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0f766e" />
     <title>Skynza — Track every rupee</title>

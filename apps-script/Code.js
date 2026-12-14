@@ -91,8 +91,16 @@ function ensureSheet_(sheetName, records) {
 
 function readTable_(sheetName) {
   var sh = ss_().getSheetByName(sheetName);
-  if (!sh || sh.getLastRow() < 2) return [];
-  var values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
+  return sh ? records_(sh.getDataRange().getValues(), {}) : [];
+}
+
+/**
+ * A tab's values (first row = headers) as objects, one per row that has an id.
+ * Dates become yyyy-MM-dd. `days` remembers dates already formatted, since many rows share one.
+ */
+function records_(values, days) {
+  if (values.length < 2) return [];
+  var tz = Session.getScriptTimeZone();
   var headers = values[0].map(String);
   var out = [];
   for (var i = 1; i < values.length; i++) {
@@ -101,7 +109,10 @@ function readTable_(sheetName) {
     var o = {};
     for (var j = 0; j < headers.length; j++) {
       var v = row[j];
-      if (v instanceof Date) v = Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      if (v instanceof Date) {
+        var t = v.getTime();
+        v = days[t] || (days[t] = Utilities.formatDate(v, tz, 'yyyy-MM-dd'));
+      }
       o[headers[j]] = v;
     }
     out.push(o);
@@ -127,19 +138,28 @@ function writeAll_(sheetName, records) {
 
 // ----------------------------------------------------------------- API (called from the web app)
 
+/**
+ * Everything the app needs when it opens. Kept to as few trips to the Sheet as possible
+ * (the tab list once, then one read per tab), since each trip takes time.
+ */
 function api_loadAll() {
   guard_();
-  var ss = ss_();
+  var tabs = {}; // tab names are unique ignoring case, like getSheetByName
+  ss_().getSheets().forEach(function (sh) { tabs[sh.getName().toLowerCase()] = sh; });
+  var tab = function (name) { return tabs[name.toLowerCase()] || null; };
+  var days = {};
   var data = {};
   var any = false;
   Object.keys(SHEETS).forEach(function (k) {
-    if (ss.getSheetByName(SHEETS[k])) any = true;
-    data[k] = readTable_(SHEETS[k]);
+    var sh = tab(SHEETS[k]);
+    if (sh) any = true;
+    data[k] = sh ? records_(sh.getDataRange().getValues(), days) : [];
   });
   var settings = {};
-  var sh = ss.getSheetByName(SETTINGS_SHEET);
-  if (sh && sh.getLastRow() >= 2) {
-    sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) { if (r[0]) settings[r[0]] = r[1]; });
+  var st = tab(SETTINGS_SHEET);
+  if (st) {
+    var sv = st.getDataRange().getValues();
+    for (var i = 1; i < sv.length; i++) if (sv[i][0]) settings[sv[i][0]] = sv[i].length > 1 ? sv[i][1] : '';
   }
   data.settings = settings;
   data.fresh = !any;
@@ -253,6 +273,18 @@ function api_uploadReceipt(name, mime, base64) {
 function api_sheetUrl() {
   guard_();
   return ss_().getUrl();
+}
+
+/**
+ * The Excel and PDF tools (LibXlsx.html / LibPdf.html, built by scripts/build-libs.mjs).
+ * They are left out of the app page so it opens faster; the app asks for one the first time
+ * you import or export.
+ */
+var LIBS = { xlsx: 'LibXlsx', pdf: 'LibPdf' };
+function api_lib(name) {
+  guard_();
+  if (!LIBS.hasOwnProperty(name)) throw new Error('Unknown tool: ' + name);
+  return HtmlService.createHtmlOutputFromFile(LIBS[name]).getContent();
 }
 
 function api_setEmailReminders(enabled) {

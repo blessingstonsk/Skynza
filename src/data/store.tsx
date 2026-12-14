@@ -59,6 +59,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), undo ? 7000 : tone === 'err' ? 8000 : 3500);
   }, []);
   const dismissToast = useCallback((id: string) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  // Messages from code outside React, such as the Excel / PDF tool loader (lib/lazy.ts).
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ text?: string; tone?: Toast['tone'] }>).detail;
+      if (d?.text) toast(d.text, d.tone ?? 'info');
+    };
+    window.addEventListener('skynza-toast', on);
+    return () => window.removeEventListener('skynza-toast', on);
+  }, [toast]);
 
   const reload = useCallback(() => {
     setLoading(true);

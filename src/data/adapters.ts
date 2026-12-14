@@ -33,7 +33,8 @@ declare const google: {
 
 export const hasAppsScript = () => typeof google !== 'undefined' && !!google?.script?.run;
 
-function gas<T = unknown>(fn: string, ...args: unknown[]): Promise<T> {
+/** Calls a function in apps-script/Code.js. */
+export function gas<T = unknown>(fn: string, ...args: unknown[]): Promise<T> {
   return new Promise((resolve, reject) => {
     google.script.run
       .withSuccessHandler((v: unknown) => resolve(v as T))
@@ -46,7 +47,17 @@ export class SheetsAdapter implements Adapter {
   readonly kind = 'sheets' as const;
   readonly label = 'Google Sheet';
   async load() {
-    const raw = await gas<string>('api_loadAll');
+    // index.html asked for the data while the app was still loading: use that answer (once).
+    const w = window as unknown as { __skyEarly?: Promise<string> };
+    const early = w.__skyEarly;
+    w.__skyEarly = undefined;
+    let raw: string;
+    try {
+      raw = early ? await early : await gas<string>('api_loadAll');
+    } catch (e) {
+      if (!early) throw e;
+      raw = await gas<string>('api_loadAll'); // the early request failed: ask again the normal way
+    }
     const data = JSON.parse(raw);
     if (data.fresh) {
       // First run: seed default categories/accounts into the sheet.
