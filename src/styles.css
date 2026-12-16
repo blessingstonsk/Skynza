@@ -17,6 +17,10 @@
   --lv-warning: #fab219;
   --lv-critical: #ec835a;
   --lv-over: #d03b3b;
+  /* chart colours (components/charts.tsx) */
+  --ch-1: #2a78d6; --ch-2: #eb6834; --ch-3: #1baf7a; --ch-4: #eda100; --ch-5: #e87ba4; --ch-6: #008300; --ch-7: #6250d6; --ch-8: #e34948;
+  --ch-grid: #e7e5df; --ch-axis: #6b6a64; --ch-other: #a8a69e;
+  --ch-income: var(--ch-3); --ch-expense: var(--ch-2); --ch-savings: var(--ch-1);
   --shadow: 0 1px 2px rgba(20, 20, 15, .05), 0 2px 8px rgba(20, 20, 15, .04);
   --r: 14px;
   --r-s: 9px;
@@ -27,6 +31,7 @@
     color-scheme: dark;
     --bg: #121211; --surface: #1b1b1a; --surface-2: #242422; --border: #33332f; --text: #f0efec; --text-2: #c9c8c0; --muted: #9c9b93;
     --brand: #2dd4bf; --brand-2: #14b8a6; --brand-soft: #123a36; --pos: #3ccf7a; --neg: #f07171; --warn: #f0b246;
+    --ch-1: #3987e5; --ch-2: #d95926; --ch-3: #199e70; --ch-4: #c98500; --ch-5: #d55181; --ch-6: #0ca30c; --ch-7: #9085e9; --ch-8: #e66767; --ch-grid: #33332f; --ch-axis: #a3a29a; --ch-other: #6e6d66;
     --shadow: 0 1px 2px rgba(0, 0, 0, .4);
   }
 }
@@ -34,6 +39,7 @@
   color-scheme: dark;
   --bg: #121211; --surface: #1b1b1a; --surface-2: #242422; --border: #33332f; --text: #f0efec; --text-2: #c9c8c0; --muted: #9c9b93;
   --brand: #2dd4bf; --brand-2: #14b8a6; --brand-soft: #123a36; --pos: #3ccf7a; --neg: #f07171; --warn: #f0b246;
+  --ch-1: #3987e5; --ch-2: #d95926; --ch-3: #199e70; --ch-4: #c98500; --ch-5: #d55181; --ch-6: #0ca30c; --ch-7: #9085e9; --ch-8: #e66767; --ch-grid: #33332f; --ch-axis: #a3a29a; --ch-other: #6e6d66;
   --shadow: 0 1px 2px rgba(0, 0, 0, .4);
 }
 
@@ -332,6 +338,24 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
 .tip-h { font-weight: 650; margin-bottom: 4px; }
 .tip-r { display: flex; align-items: center; gap: 4px; }
 .tip-r b { margin-left: auto; padding-left: 12px; }
+/* SVG charts (components/charts.tsx) */
+.ch-box { position: relative; }
+.ch-box svg { position: absolute; left: 0; top: 0; } /* never widens its card, so the chart can shrink with the window */
+.ch-box svg, .donut svg { display: block; overflow: visible; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.ch-box svg:focus:not(:focus-visible) { outline: none; }
+.ch-grid { stroke: var(--ch-grid); shape-rendering: crispEdges; }
+.ch-zero, .ch-avg { stroke: var(--ch-axis); shape-rendering: crispEdges; }
+.ch-avg { stroke-dasharray: 4 4; }
+.ch-ax { fill: var(--ch-axis); font-variant-numeric: tabular-nums; }
+.ch-halo { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.ch-cur { fill: var(--ch-grid); opacity: .5; }
+.ch-slice { transition: opacity .2s ease; }
+.ch-slice.dim { opacity: .45; }
+.ch-tip { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; white-space: nowrap; transition: transform .15s ease-out; }
+.ch-legend { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 14px; min-height: 24px; font-size: 12px; color: var(--text-2); }
+.ch-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.legend-row.on { background: var(--surface-2); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 .cat-tree > li { border-bottom: 1px solid var(--border); padding: 6px 0; }
 .cat-row { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
@@ -510,6 +534,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
 /* Bars fill from the left, charts draw in */
 .prog-f, .barlist-b span, .split span { transform-origin: left center; animation: growX .9s cubic-bezier(.2,.7,.2,1) both; animation-delay: .15s; }
 .donut-wrap { animation: fadeIn .6s ease both; }
+.ch-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: growY .8s cubic-bezier(.2,.7,.2,1) both; }
+.ch-bar.dn { transform-origin: 50% 0; } /* below zero: grows down */
+.ch-sweep { animation: chSweep .9s cubic-bezier(.3,.7,.3,1) .15s both; }
+@keyframes growY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes chSweep { from { stroke-dashoffset: 256px; } to { stroke-dashoffset: 0; } } /* 256 = SWEEP in charts.tsx */
 
 /* Navigation */
 .nav-i { position: relative; transition: background .2s ease, color .2s ease, padding-left .2s ease; }
@@ -537,7 +566,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
 .lock { background-size: 200% 200%; animation: gradientShift 16s ease-in-out infinite alternate; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero, .hero::before, .fab, .logo.lg, .lock { animation: none !important; }
+  .hero, .hero::before, .fab, .logo.lg, .lock, .ch-bar, .ch-sweep { animation: none !important; }
 }
 
 /* Phones: headline tiles in two rows so full amounts fit */
