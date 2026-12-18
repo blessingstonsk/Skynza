@@ -398,7 +398,7 @@ function PersonEditor({ person, onClose }: { person: Person; onClose: (openId?: 
         </div>
         <div className="grid2">
           <Field label="Name" hint="What you call them"><input value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} autoFocus={isNew} maxLength={40} placeholder="e.g. Appa" /></Field>
-          <Field label="Full name (optional)" hint="As in bank statements — helps find past payments"><input value={p.fullName} onChange={(e) => setP({ ...p, fullName: e.target.value })} maxLength={60} placeholder="e.g. Manickaraj A" /></Field>
+          <Field label="Full name (optional)" hint="As in bank statements — helps find past payments"><input value={p.fullName} onChange={(e) => setP({ ...p, fullName: e.target.value })} maxLength={60} placeholder="e.g. Ramesh K" /></Field>
         </div>
         <Field label="Group">
           <div className="ppl-quick" role="radiogroup" aria-label="Group">

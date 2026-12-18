@@ -3,8 +3,8 @@ import type { Person } from '../src/lib/types';
 import { LOAN_CATS } from '../src/lib/extras';
 
 const P = (id: string, name: string): Person => ({ id, name, fullName: '', group: 'Friends', photo: '', phone: '', note: '', createdAt: '' });
-const vijay = P('pv', 'Vijay'), gow = P('pg', 'Gowthaman');
-const base = { description: 'Dinner', date: '2026-12-11', categoryId: 'food', payer: ME, accountId: 'acc-bank', paymentMethod: 'UPI' as const, people: [vijay, gow] };
+const arun = P('pv', 'Arun'), kavin = P('pg', 'Kavin');
+const base = { description: 'Dinner', date: '2026-12-11', categoryId: 'food', payer: ME, accountId: 'acc-bank', paymentMethod: 'UPI' as const, people: [arun, kavin] };
 
 describe('splitEqual', () => {
   it('splits to the paisa and gives leftovers to you', () => {
@@ -23,13 +23,13 @@ describe('planSplit', () => {
       ['expense', 400, LOAN_CATS.out.id, 'acc-bank', 'pv'],
       ['expense', 400, LOAN_CATS.out.id, 'acc-bank', 'pg'],
     ]);
-    expect(p.ious.map((o) => [o.person, o.direction, o.amount, o.note])).toEqual([['Vijay', 'lent', 400, 'Split: Dinner'], ['Gowthaman', 'lent', 400, 'Split: Dinner']]);
+    expect(p.ious.map((o) => [o.person, o.direction, o.amount, o.note])).toEqual([['Arun', 'lent', 400, 'Split: Dinner'], ['Kavin', 'lent', 400, 'Split: Dinner']]);
     expect(p.owedToMe).toBe(800);
   });
   it('someone else paid: you owe them only your share and no money moves', () => {
     const p = planSplit({ ...base, total: 900, payer: 'pv', shares: { me: 250, pv: 400, pg: 250 } });
     expect(p.txns).toEqual([]);
-    expect(p.ious.map((o) => [o.person, o.direction, o.amount])).toEqual([['Vijay', 'borrowed', 250]]);
+    expect(p.ious.map((o) => [o.person, o.direction, o.amount])).toEqual([['Arun', 'borrowed', 250]]);
     expect(p.iOwe).toBe(250);
   });
   it('catches shares that do not add up', () => {

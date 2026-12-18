@@ -112,7 +112,7 @@ export interface Debt {
 export interface Person {
   id: string;
   name: string; // what you call them, e.g. Appa
-  fullName: string; // name as it shows in bank statements, e.g. Manickaraj A
+  fullName: string; // name as it shows in bank statements, e.g. Ramesh K
   group: string; // Family, Friends, Work…
   photo: string; // small JPEG data URL ('' = show initials)
   phone: string;

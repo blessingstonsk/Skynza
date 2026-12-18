@@ -217,8 +217,8 @@ describe('smart', () => {
   });
   it('learns from history', () => {
     const db = emptyDB();
-    db.transactions = [tx({ description: 'Vijay', categoryId: 'family', subcategoryId: 'family-siblings' })];
-    expect(suggestCategory(db, 'vijay')).toMatchObject({ categoryId: 'family', source: 'history' });
+    db.transactions = [tx({ description: 'Deepa', categoryId: 'family', subcategoryId: 'family-siblings' })];
+    expect(suggestCategory(db, 'deepa')).toMatchObject({ categoryId: 'family', source: 'history' });
   });
   it('detects duplicates', () => {
     const db = sample();

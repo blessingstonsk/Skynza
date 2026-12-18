@@ -40,12 +40,12 @@ describe('People', () => {
   });
 
   it('finds past transactions by name or bank-statement name', () => {
-    const appa: Person = { ...ravi, id: 'pp2', name: 'Appa', fullName: 'Manickaraj A' };
+    const appa: Person = { ...ravi, id: 'pp2', name: 'Appa', fullName: 'Ramesh K' };
     const db: DB = { ...emptyDB(), people: [appa], transactions: [
-      tx({ id: 'a', description: 'Manickaraj A', date: '2026-12-01' }),
+      tx({ id: 'a', description: 'Ramesh K', date: '2026-12-01' }),
       tx({ id: 'b', description: 'Appa', type: 'income', date: '2026-12-08' }),
       tx({ id: 'c', description: 'Appalam and rice' }), // not a whole-word match
-      tx({ id: 'd', description: 'Manickaraj' }), // without the initial
+      tx({ id: 'd', description: 'Ramesh' }), // without the initial
       tx({ id: 'e', description: 'Appa', personId: 'pp9' }), // already linked to someone
     ] };
     expect(suggestPersonTxns(db, appa).map((t) => t.id)).toEqual(['b', 'a', 'd']);

@@ -84,7 +84,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * Past transactions that look like they were with this person: the description names them
- * (their name or full name as a whole word, e.g. "Appa", "Manickaraj A"). Already-linked ones are skipped.
+ * (their name or full name as a whole word, e.g. "Appa", "Ramesh K"). Already-linked ones are skipped.
  */
 export function suggestPersonTxns(db: DB, p: Pick<Person, 'id' | 'name' | 'fullName'>): Transaction[] {
   const names = [p.name, p.fullName, p.fullName ? p.fullName.split(' ').slice(0, -1).join(' ') : ''].map((n) => normName(n ?? '')).filter((n) => n.length >= 2);

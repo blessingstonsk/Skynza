@@ -53,7 +53,7 @@ describe('parseName', () => {
   it('keeps real names', () => {
     expect(parseName('priya')).toBe('Priya');
     expect(parseName('My name is priya rao')).toBe('Priya Rao');
-    expect(parseName("hi, I'm Sherine")).toBe('Sherine');
+    expect(parseName("hi, I'm Meena")).toBe('Meena');
     expect(parseName('call me Appu')).toBe('Appu');
   });
   it('rejects questions, expenses and amounts', () => {
