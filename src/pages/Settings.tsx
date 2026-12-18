@@ -84,6 +84,11 @@ function Sounds() {
           <button type="button" className="btn sm" data-sfx="coin">₹ Coin</button>
           <button type="button" className="btn sm" data-sfx="none" onClick={() => void say(greetingSpeech(new Date(), name))}>🗣 Say hello</button>
         </div>
+        <p className="muted small">
+          <b>Hear the hello as soon as Skynza opens.</b> Browsers keep every site quiet until you click on it. To let
+          Skynza greet you straight away, allow sound for this site once: in Chrome, click the icon to the left of the web
+          address → Site settings → Sound → Allow. Then open Skynza in a new tab.
+        </p>
         <p className="muted small">Saved on this device only. A phone on silent may stay quiet.</p>
       </div>
     </Card>

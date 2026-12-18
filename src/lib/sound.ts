@@ -3,7 +3,9 @@
  * app stays one small file) and Skynza's voice (the browser's built-in speech).
  *
  * Browsers only let a page make sound after the person has tapped, clicked or pressed a key on
- * it. Until then everything here quietly does nothing, and no blocked AudioContext is created.
+ * it, unless they have allowed sound for the site (Chrome: Site settings → Sound → Allow).
+ * Skynza checks once as it opens (checkSoundOnOpen); until sound is allowed, everything here
+ * quietly does nothing, so no sounds pile up to play all at once later.
  */
 import { timeGreeting } from './assistant';
 
@@ -60,36 +62,81 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
 let gestured = false;
+let openAllowed = false; // the browser let the page make sound before any tap
 let speechPrimed = false;
 
 type Activation = { hasBeenActive: boolean; isActive: boolean };
 const activation = (): Activation | undefined =>
   typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { userActivation?: Activation }).userActivation;
 
-/** Has the person tapped, clicked or typed on the page yet? Only then may it make sound. */
+/** May the page make sound? After the first tap, click or key press, or from the start if the browser allows it. */
 export function audioAllowed(): boolean {
   if (typeof window === 'undefined') return false;
-  return gestured || !!activation()?.hasBeenActive;
+  return gestured || openAllowed || !!activation()?.hasBeenActive;
 }
 
-function engine(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  if (!ctx) {
-    if (!audioAllowed()) return null;
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return null;
-    try { ctx = new AC({ latencyHint: 'interactive' }); } catch { return null; }
-    master = ctx.createGain();
-    master.gain.value = soundPrefs().volume * BOOST;
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -10; limiter.knee.value = 8; limiter.ratio.value = 6; limiter.attack.value = 0.003; limiter.release.value = 0.2;
-    master.connect(limiter).connect(ctx.destination);
-  }
-  if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
+/** Builds the audio engine once. Before the first tap the browser may keep it paused. */
+function makeEngine(): AudioContext | null {
+  if (ctx || typeof window === 'undefined') return ctx;
+  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AC) return null;
+  try { ctx = new AC({ latencyHint: 'interactive' }); } catch { return null; }
+  master = ctx.createGain();
+  master.gain.value = soundPrefs().volume * BOOST;
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -10; limiter.knee.value = 8; limiter.ratio.value = 6; limiter.attack.value = 0.003; limiter.release.value = 0.2;
+  master.connect(limiter).connect(ctx.destination);
   return ctx;
 }
 
-const waiting = new Set<() => void>(); // sounds held back until the first tap
+/** The audio engine, or null while the page may not make sound yet. */
+function engine(): AudioContext | null {
+  if (!audioAllowed()) return null;
+  const c = makeEngine();
+  if (c && c.state !== 'running') void c.resume().catch(() => undefined);
+  return c;
+}
+
+/**
+ * Checks once, as the app opens, whether the browser lets the page make sound before any tap.
+ * Browsers normally don't, but Chrome does once Sound is set to "Allow" for the site: then the
+ * welcome plays and Skynza says hello by itself, with nothing to click.
+ */
+export function checkSoundOnOpen() {
+  if (typeof window === 'undefined' || openAllowed) return;
+  const p = soundPrefs();
+  if (!p.sfx && !p.greet) return; // every sound is off: nothing to check
+  const nav = navigator as Navigator & { getAutoplayPolicy?: (type: string) => string };
+  if (typeof nav.getAutoplayPolicy === 'function') { // Firefox can tell without starting anything
+    let policy = '';
+    try { policy = nav.getAutoplayPolicy('audiocontext'); } catch { /* can't tell */ }
+    if (policy === 'allowed') soundOnOpen();
+    return;
+  }
+  const c = makeEngine(); // elsewhere, start the engine and see whether it runs
+  if (!c) return;
+  if (c.state === 'running') { soundOnOpen(); return; }
+  const on = () => {
+    if (c.state !== 'running') return;
+    c.removeEventListener('statechange', on);
+    if (!gestured) soundOnOpen(); // it started by itself, not because of a tap
+  };
+  c.addEventListener('statechange', on);
+}
+
+function soundOnOpen() {
+  openAllowed = true;
+  note('sound allowed before any tap', true);
+  playWaiting();
+}
+
+const waiting = new Set<() => void>(); // sounds held back until the page may make sound
+
+function playWaiting() {
+  const run = [...waiting];
+  waiting.clear();
+  for (const f of run) { try { f(); } catch { /* keep going */ } }
+}
 
 /** Call from a tap, click or key press: wakes the audio engine and plays anything that was waiting for it. */
 export function unlockAudio() {
@@ -100,9 +147,7 @@ export function unlockAudio() {
   engine();
   if (!waiting.size) return;
   primeSpeech(); // iPhone and iPad: the first words have to start inside the tap
-  const run = [...waiting];
-  waiting.clear();
-  for (const f of run) { try { f(); } catch { /* keep going */ } }
+  playWaiting();
 }
 
 /**
@@ -416,6 +461,7 @@ export function installSoundEffects() {
   document.addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, { capture: true, passive: true });
   document.addEventListener('pointerout', (e) => { if (!e.relatedTarget) hovered = null; }, { passive: true }); // left the window
   window.addEventListener('storage', (e) => { if (!e.key || e.key.startsWith('skynza-')) prefsCache = null; }); // changed in another tab
+  checkSoundOnOpen(); // before the welcome starts, so its first whoosh isn't missed
 }
 
 // ------------------------------------------------------------------ hovering (mouse only)

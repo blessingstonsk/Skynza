@@ -87,6 +87,83 @@ describe('the hello before the first tap', () => {
     expect(await trySay('Good morning, S K!')).toBe(true);
   });
 
+  describe('as the app opens', () => {
+    // A pretend audio engine: "running" when the browser allows sound before any tap (Chrome with
+    // Sound set to Allow for the site), "suspended" when it keeps the page quiet until a tap.
+    class Engine {
+      static start = 'running';
+      static made: Engine[] = [];
+      state = Engine.start;
+      currentTime = 0;
+      destination = {};
+      private ons: (() => void)[] = [];
+      constructor() { Engine.made.push(this); }
+      addEventListener(_: string, f: () => void) { this.ons.push(f); }
+      removeEventListener(_: string, f: () => void) { this.ons = this.ons.filter((x) => x !== f); }
+      resume() { return Promise.resolve(); }
+      runs() { this.state = 'running'; [...this.ons].forEach((f) => f()); } // the engine starts
+      createGain() { return { gain: { value: 1 }, connect: <T,>(x: T) => x }; }
+      createDynamicsCompressor() { const v = () => ({ value: 0 }); return { threshold: v(), knee: v(), ratio: v(), attack: v(), release: v(), connect: <T,>(x: T) => x }; }
+    }
+    type Log = { what: string; played: boolean }[];
+    const log = () => ((g.window as { __skynzaSfx?: Log }).__skynzaSfx ?? []).map((e) => `${e.what}: ${e.played}`);
+    const fresh = async (start: 'running' | 'suspended') => {
+      vi.resetModules(); // a newly opened page: no tap yet
+      Engine.start = start;
+      Engine.made = [];
+      g.window = { AudioContext: Engine, dispatchEvent: () => true };
+      return import('../src/lib/sound');
+    };
+
+    it('plays straight away when the browser allows sound before any tap', async () => {
+      const s = await fresh('running');
+      let n = 0;
+      s.whenSoundAllowed(() => { n += 1; }); // asked for before the check: held
+      expect(n).toBe(0);
+      s.checkSoundOnOpen();
+      expect(n).toBe(1);
+      expect(s.audioAllowed()).toBe(true);
+      expect(log()).toEqual(['sound allowed before any tap: true']);
+    });
+
+    it('notices an engine that starts a moment later by itself', async () => {
+      const s = await fresh('suspended');
+      s.checkSoundOnOpen();
+      let n = 0;
+      s.whenSoundAllowed(() => { n += 1; });
+      expect(s.audioAllowed()).toBe(false);
+      Engine.made[0].runs();
+      expect(n).toBe(1);
+      expect(s.audioAllowed()).toBe(true);
+    });
+
+    it('stays quiet until the first tap when the browser blocks sound', async () => {
+      const s = await fresh('suspended');
+      s.checkSoundOnOpen();
+      expect(Engine.made).toHaveLength(1);
+      let n = 0;
+      s.whenSoundAllowed(() => { n += 1; });
+      expect(s.audioAllowed()).toBe(false);
+      expect(s.sfx('whoosh')).toBe(false); // nothing piles up to play all at once later
+      expect(log()).toEqual(['whoosh: false']);
+      s.unlockAudio(); // the first tap, click or key press
+      expect(n).toBe(1);
+      expect(s.audioAllowed()).toBe(true);
+      Engine.made[0].runs(); // started by the tap, not by itself
+      expect(log()).toEqual(['whoosh: false']);
+      expect(Engine.made).toHaveLength(1); // the same engine, woken up
+    });
+
+    it('does not start anything when every sound is off', async () => {
+      const s = await fresh('running');
+      s.setSoundPrefs({ sfx: false, greet: false });
+      s.checkSoundOnOpen();
+      expect(Engine.made).toHaveLength(0);
+      expect(s.audioAllowed()).toBe(false);
+      s.setSoundPrefs({ sfx: true, greet: true });
+    });
+  });
+
   it('holds a sound until the first tap, then plays it once', () => {
     g.window = {};
     let n = 0;

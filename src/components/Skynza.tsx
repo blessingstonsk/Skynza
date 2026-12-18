@@ -553,9 +553,10 @@ const WELCOME_KEY = 'skynza-welcomed';
  * Plays once each time the app is opened (per browser tab session): Skynza flies in, waves,
  * says "Good morning, SK!" out loud with a one-line money check, then flies down into its corner
  * button. Tap anywhere or press any key to skip. Calmer version for people who prefer reduced motion.
- * The hello is spoken on its own. Most browsers keep a page silent until it has been tapped, clicked
- * or typed on; when the app opens without that (no login screen) and the browser blocks the hello,
- * it is said at the first tap, click or key press anywhere instead. There's no button to press.
+ * The hello is spoken on its own, with no button to press. Browsers keep a page silent until it has
+ * been tapped, clicked or typed on, unless sound is allowed for the site (Chrome: Site settings →
+ * Sound → Allow, see Settings → Sounds); then the whole welcome plays by itself. When the browser
+ * blocks it, the hello is said at the first tap, click or key press anywhere instead.
  */
 export function SkynzaWelcome() {
   const db = useDB();
