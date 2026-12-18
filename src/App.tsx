@@ -119,7 +119,7 @@ function Shell() {
     <UICtx.Provider value={ui}>
       <div className="app">
         <aside className="side" aria-label="Main navigation">
-          <div className="brand"><span className="logo coin" aria-hidden><span className="coin-f">₹</span><span className="coin-b">S</span></span><span><span className="brand-n">Skynza</span><span className="brand-t">Track every rupee. Grow every month.</span></span></div>
+          <a href="#dashboard" className="brand" data-sfx="nav:0" aria-label="Skynza: go to the Dashboard" title="Go to the Dashboard" onClick={(e) => { e.preventDefault(); ui.go('dashboard'); }}><span className="logo coin" aria-hidden><span className="coin-f">₹</span><span className="coin-b">S</span></span><span><span className="brand-n">Skynza</span><span className="brand-t">Track every rupee. Grow every month.</span></span></a>
           <nav>
             {NAV.map((n, i) => (
               <a key={n.id} href={`#${n.id}`} data-sfx={`nav:${i}`} className={cx('nav-i', page === n.id && 'on')} aria-current={page === n.id ? 'page' : undefined} onClick={(e) => { e.preventDefault(); ui.go(n.id); }}>
@@ -136,7 +136,7 @@ function Shell() {
 
         <main className="main">
           <header className="top">
-            <div className="top-brand" aria-hidden><span className="logo sm">₹</span><b>Skynza</b><span>Track every rupee. Grow every month.</span></div>
+            <a href="#dashboard" className="top-brand" data-sfx="nav:0" aria-label="Skynza: go to the Dashboard" onClick={(e) => { e.preventDefault(); ui.go('dashboard'); }}><span className="logo sm" aria-hidden>₹</span><b>Skynza</b><span>Track every rupee. Grow every month.</span></a>
             <h1>{title}</h1>
             {monthScoped && <div className="top-month"><MonthPicker month={month} onChange={setMonth} /></div>}
             <div className="top-r">

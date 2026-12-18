@@ -89,13 +89,30 @@ function engine(): AudioContext | null {
   return ctx;
 }
 
-/** Call from a tap, click or key press: wakes the audio engine. */
+const waiting = new Set<() => void>(); // sounds held back until the first tap
+
+/** Call from a tap, click or key press: wakes the audio engine and plays anything that was waiting for it. */
 export function unlockAudio() {
   if (typeof window === 'undefined') return;
   const ua = activation();
   if (ua && !ua.hasBeenActive) return; // e.g. the touch-down of a tap, which doesn't count until the finger lifts
   gestured = true;
   engine();
+  if (!waiting.size) return;
+  primeSpeech(); // iPhone and iPad: the first words have to start inside the tap
+  const run = [...waiting];
+  waiting.clear();
+  for (const f of run) { try { f(); } catch { /* keep going */ } }
+}
+
+/**
+ * Runs f as soon as the page may make sound: right away if it already may, otherwise at the first
+ * tap, click or key press anywhere on the page. Returns a function that cancels it.
+ */
+export function whenSoundAllowed(f: () => void): () => void {
+  if (audioAllowed()) { f(); return () => undefined; }
+  waiting.add(f);
+  return () => { waiting.delete(f); };
 }
 
 /** iPhone and iPad only speak after one utterance started inside a tap, so start a silent one. */
@@ -552,6 +569,16 @@ export interface SayOpts { pitch?: number; rate?: number }
 /** Skynza's own voice: a little higher, like a friendly robot. */
 export const BUDDY_VOICE: SayOpts = { pitch: 1.3, rate: 1 };
 
+function utterance(text: string, o: SayOpts, list: SpeechSynthesisVoice[]) {
+  const u = new SpeechSynthesisUtterance(text);
+  const v = pickVoice(list);
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-IN';
+  u.pitch = o.pitch ?? 1.1;
+  u.rate = o.rate ?? 1;
+  u.volume = Math.min(1, 0.25 + soundPrefs().volume);
+  return u;
+}
+
 /** Speak with the browser's voice. Returns false when the page may not make sound yet or speech isn't available. */
 export async function say(text: string, o: SayOpts = BUDDY_VOICE): Promise<boolean> {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) return false;
@@ -560,14 +587,35 @@ export async function say(text: string, o: SayOpts = BUDDY_VOICE): Promise<boole
   try {
     const list = await voices();
     if (s.speaking || s.pending) { s.cancel(); await new Promise((r) => setTimeout(r, 80)); }
-    const u = new SpeechSynthesisUtterance(text);
-    const v = pickVoice(list);
-    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-IN';
-    u.pitch = o.pitch ?? 1.1;
-    u.rate = o.rate ?? 1;
-    u.volume = Math.min(1, 0.25 + soundPrefs().volume);
-    s.speak(u);
+    s.speak(utterance(text, o, list));
     note(`say: ${text}`, true);
     return true;
+  } catch { return false; }
+}
+
+/**
+ * Like say(), but also tries before the first tap: some browsers allow that (it depends on their
+ * autoplay settings), others answer "not allowed". Resolves true only once the voice has really started.
+ */
+export async function trySay(text: string, o: SayOpts = BUDDY_VOICE): Promise<boolean> {
+  if (audioAllowed()) return say(text, o);
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) return false;
+  const s = window.speechSynthesis;
+  try {
+    const u = utterance(text, o, await voices());
+    return await new Promise<boolean>((res) => {
+      const end = (ok: boolean) => {
+        clearTimeout(t);
+        u.onstart = null;
+        u.onerror = null;
+        if (!ok) s.cancel(); // so it can't start late, after the first tap has already said it
+        note(`say: ${text}`, ok);
+        res(ok);
+      };
+      const t = setTimeout(() => end(false), 3000); // never started
+      u.onstart = () => end(true);
+      u.onerror = () => end(false);
+      s.speak(u);
+    });
   } catch { return false; }
 }

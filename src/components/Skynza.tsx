@@ -12,7 +12,7 @@ import { inr } from '../lib/money';
 import { prettyDate } from '../lib/dates';
 import { methodForAccount } from './pickers';
 import { cx } from './ui';
-import { audioAllowed, greetingSpeech, say as talk, sfx, soundPrefs, speechText, unlockAudio } from '../lib/sound';
+import { greetingSpeech, say as talk, sfx, soundPrefs, speechText, trySay, whenSoundAllowed } from '../lib/sound';
 
 // ------------------------------------------------------------------ 3D avatar
 
@@ -553,8 +553,9 @@ const WELCOME_KEY = 'skynza-welcomed';
  * Plays once each time the app is opened (per browser tab session): Skynza flies in, waves,
  * says "Good morning, SK!" out loud with a one-line money check, then flies down into its corner
  * button. Tap anywhere or press any key to skip. Calmer version for people who prefer reduced motion.
- * Browsers only allow sound after a tap, so when the app opens without one (no login screen),
- * a "Tap for sound" button turns it on.
+ * The hello is spoken on its own. Most browsers keep a page silent until it has been tapped, clicked
+ * or typed on; when the app opens without that (no login screen) and the browser blocks the hello,
+ * it is said at the first tap, click or key press anywhere instead. There's no button to press.
  */
 export function SkynzaWelcome() {
   const db = useDB();
@@ -566,17 +567,17 @@ export function SkynzaWelcome() {
   const calm = useMemo(reduced, []);
   const name = useMemo(() => getSkynzaName() || '', []);
   const prefs = useMemo(soundPrefs, []);
-  const [needTap, setNeedTap] = useState(() => !audioAllowed() && (prefs.sfx || prefs.greet));
-  const [listen, setListen] = useState(0); // bumped by "Tap for sound": a little more time to hear the hello
   const [speaking, setSpeaking] = useState(false);
   const spoken = useRef(false);
-  /** Say "Good morning, S K!" out loud: once, and only when the page may make sound. */
+  /** Say "Good morning, S K!" out loud, once: right away if the browser allows it, else at the first tap. */
   const greet = useCallback(() => {
-    if (spoken.current || !prefs.greet || !audioAllowed()) return;
+    if (spoken.current || !prefs.greet) return;
     spoken.current = true;
-    void talk(greetingSpeech(new Date(), name));
-    setSpeaking(true);
-    setTimeout(() => setSpeaking(false), 1700);
+    const mouth = () => { setSpeaking(true); setTimeout(() => setSpeaking(false), 1700); };
+    void trySay(greetingSpeech(new Date(), name)).then((ok) => {
+      if (ok) mouth();
+      else whenSoundAllowed(() => { void talk(greetingSpeech(new Date(), name)); mouth(); });
+    });
   }, [prefs, name]);
   const hello = `${timeGreeting()}${name ? `, ${name}` : ''}! 👋`;
   const letters = useMemo(() => Array.from(hello), [hello]); // whole characters, so the emoji never splits
@@ -596,10 +597,10 @@ export function SkynzaWelcome() {
     if (phase === 'done') return;
     try { sessionStorage.setItem(WELCOME_KEY, '1'); } catch { /* private mode */ }
     const t = phase === 'in' ? setTimeout(() => setPhase('hello'), calm ? 300 : 1150)
-      : phase === 'hello' ? setTimeout(() => setPhase('out'), listen ? 2400 : calm ? 2200 : 2600)
+      : phase === 'hello' ? setTimeout(() => setPhase('out'), calm ? 2200 : 2600)
       : setTimeout(() => setPhase('done'), calm ? 400 : 900);
     return () => clearTimeout(t);
-  }, [phase, calm, listen]);
+  }, [phase, calm]);
   useEffect(() => { if (phase === 'done') document.body.classList.remove('sky-welcoming'); }, [phase]);
 
   // Sounds: a whoosh as Skynza flies in, a sparkly landing with coin clinks, the spoken hello,
@@ -615,12 +616,6 @@ export function SkynzaWelcome() {
     } else if (phase === 'out') { sfx(calm ? 'close' : 'dive'); greet(); } // skipped before the hello? say it on the way out
     return () => timers.forEach(clearTimeout);
   }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const turnOnSound = () => {
-    unlockAudio();
-    setNeedTap(false);
-    if (phase === 'hello') { sfx('land'); greet(); setListen((x) => x + 1); } else sfx('sparkle');
-  };
 
   // Before flying out, aim at the corner button.
   useEffect(() => {
@@ -666,9 +661,6 @@ export function SkynzaWelcome() {
         <div className="sky-w-hello">{letters.slice(0, typed).join('') || '\u00a0'}<span className="sky-w-caret" aria-hidden /></div>
         <div className="sky-w-line">{line}</div>
       </div>
-      {needTap && phase !== 'out' && (
-        <button type="button" className="sky-w-sound" data-sfx="none" onClick={(e) => { e.stopPropagation(); turnOnSound(); }}>🔊 Tap for sound</button>
-      )}
       <button type="button" className="sky-w-skip" onClick={(e) => { e.stopPropagation(); setPhase('out'); }}>Skip</button>
     </div>
   );

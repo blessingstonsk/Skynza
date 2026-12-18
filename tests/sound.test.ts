@@ -1,5 +1,5 @@
 import { timeGreeting } from '../src/lib/assistant';
-import { greetingSpeech, pickVoice, setSoundPrefs, sfx, SFX_NAMES, soundPrefs, speechText, spokenName } from '../src/lib/sound';
+import { greetingSpeech, pickVoice, setSoundPrefs, sfx, SFX_NAMES, soundPrefs, speechText, spokenName, trySay, unlockAudio, whenSoundAllowed } from '../src/lib/sound';
 
 const at = (h: number, m = 0) => new Date(2026, 11, 14, h, m);
 
@@ -61,5 +61,44 @@ describe('sound settings', () => {
   it('stays silent when there is no page to play on', () => {
     expect(sfx('robot')).toBe(false);
     expect(SFX_NAMES).toEqual(expect.arrayContaining(['robot', 'nav', 'success', 'error', 'whoosh', 'land', 'dive', 'hover', 'hoverNav', 'hoverCard', 'hoverKey', 'robotPeek', 'count', 'fill', 'ripple', 'nudge', 'prev', 'next']));
+  });
+});
+
+describe('the hello before the first tap', () => {
+  // A pretend page: its voice either starts or answers "not-allowed", like Chrome before any tap.
+  class Utterance { onstart: (() => void) | null = null; onerror: ((e: { error: string }) => void) | null = null; voice: unknown = null; lang = ''; pitch = 1; rate = 1; volume = 1; constructor(public text: string) {} }
+  const voice = (mode: 'starts' | 'blocked') => ({
+    speaking: false, pending: false, cancelled: 0, said: [] as string[],
+    getVoices: () => [{ lang: 'en-IN', name: 'Test voice' }],
+    cancel() { this.cancelled += 1; },
+    speak(u: Utterance) { this.said.push(u.text); setTimeout(() => (mode === 'starts' ? u.onstart?.() : u.onerror?.({ error: 'not-allowed' })), 0); },
+  });
+  const g = globalThis as { window?: unknown; SpeechSynthesisUtterance?: unknown };
+  beforeAll(() => { g.SpeechSynthesisUtterance = Utterance; });
+  afterAll(() => { delete g.window; delete g.SpeechSynthesisUtterance; });
+
+  it('tries to speak right away and says whether the voice really started', async () => {
+    const blocked = voice('blocked');
+    g.window = { speechSynthesis: blocked };
+    expect(await trySay('Good morning, S K!')).toBe(false);
+    expect(blocked.said).toEqual(['Good morning, S K!']);
+    expect(blocked.cancelled).toBe(1); // so it can't start late and be said twice
+    g.window = { speechSynthesis: voice('starts') };
+    expect(await trySay('Good morning, S K!')).toBe(true);
+  });
+
+  it('holds a sound until the first tap, then plays it once', () => {
+    g.window = {};
+    let n = 0;
+    const cancel = whenSoundAllowed(() => { n += 10; });
+    whenSoundAllowed(() => { n += 1; });
+    cancel();
+    expect(n).toBe(0); // no tap yet
+    unlockAudio(); // the first tap, click or key press
+    expect(n).toBe(1); // played once; the cancelled one never plays
+    unlockAudio();
+    expect(n).toBe(1);
+    whenSoundAllowed(() => { n += 1; }); // already allowed: plays straight away
+    expect(n).toBe(2);
   });
 });
